@@ -26,7 +26,9 @@
         <p class="font-bold text-emerald-900">Created: {{ $res['created'] ?? 0 }} • Updated: {{ $res['updated'] ?? 0 }} • Errors: {{ count($res['errors'] ?? []) }}</p>
         @if(!empty($res['errors']))
           <ul class="mt-2 max-h-40 overflow-y-auto list-disc pl-4 text-rose-700 space-y-1">
-            @foreach($res['errors'] as $err)<li>{{ $err }}</li>@endforeach
+            @foreach($res['errors'] as $err)
+              <li>{{ is_array($err) ? ('Row ' . ($err['row'] ?? '?') . ': ' . ($err['reason'] ?? json_encode($err))) : $err }}</li>
+            @endforeach
           </ul>
         @endif
       </div>
@@ -46,10 +48,21 @@
     </form>
 
     @if($ires = session('imgResult'))
-      <div class="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs">
-        <p class="font-bold text-emerald-900">Uploaded &amp; Matched: {{ $ires['matched'] ?? 0 }}</p>
+      @php
+        $matchedList = is_array($ires['matched'] ?? null) ? $ires['matched'] : [];
+        $matchedCount = $ires['uploadedCount'] ?? count($matchedList);
+      @endphp
+      <div class="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-xs space-y-2">
+        <p class="font-bold text-emerald-900">Uploaded &amp; Matched: {{ $matchedCount }}</p>
+        @if(!empty($matchedList))
+          <ul class="max-h-40 overflow-y-auto list-disc pl-4 text-emerald-800 space-y-0.5">
+            @foreach($matchedList as $m)
+              <li>{{ is_array($m) ? (($m['file'] ?? '') . ' → ' . ($m['sku'] ?? '') . ' (' . ($m['type'] ?? 'IMAGE') . ')') : $m }}</li>
+            @endforeach
+          </ul>
+        @endif
         @if(!empty($ires['unmatched']))
-          <p class="mt-1 text-rose-700">Unmatched files: {{ implode(', ', $ires['unmatched']) }}</p>
+          <p class="mt-1 text-rose-700">Unmatched files: {{ is_array($ires['unmatched']) ? implode(', ', $ires['unmatched']) : $ires['unmatched'] }}</p>
         @endif
       </div>
     @endif
