@@ -88,17 +88,63 @@
   </div>
 </section>
 
+@php
+  $saleTimer = \App\Models\SiteSetting::getValue('sale_timer', ['enabled' => false, 'label' => 'SALE ENDS IN', 'ends_at' => '']);
+@endphp
+
+@if(!empty($saleTimer['enabled']) && !empty($saleTimer['ends_at']))
+  <div class="bg-obsidian-900 border-b border-gold-500/30 py-2.5 text-center text-xs font-bold text-gold-200"
+       x-data="{ text: '', expired: false, init() { const t = () => { const d = new Date(@js($saleTimer['ends_at'])).getTime() - Date.now(); if (isNaN(d) || d <= 0) { this.expired = true; return; } const dd = Math.floor(d/86400000), h = Math.floor((d%86400000)/3600000), m = Math.floor((d%3600000)/60000), s = Math.floor((d%60000)/1000); this.text = (dd>0?dd+'d ':'') + String(h).padStart(2,'0')+'h : '+String(m).padStart(2,'0')+'m : '+String(s).padStart(2,'0')+'s'; }; t(); setInterval(t, 1000); } }"
+       x-show="!expired">
+    <span class="uppercase tracking-[0.2em] text-gold-400">{{ $saleTimer['label'] ?? 'SALE ENDS IN' }}</span>
+    <span class="ml-3 rounded-full border border-gold-400/40 bg-obsidian-950 px-3 py-0.5 font-mono text-white" x-text="text"></span>
+  </div>
+@endif
+
 @if($bestSellers->count())
-<section class="mx-auto max-w-7xl px-4 py-16 lg:px-6">
-  <div class="text-center">
+<section class="mx-auto max-w-7xl px-4 py-16 lg:px-6" x-data="{ slide(dir) { $refs.bsTrack.scrollBy({ left: dir * 320, behavior: 'smooth' }); } }">
+  <div class="relative text-center">
     <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Most Loved</p>
     <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">Best Sellers</h2>
     <div class="luxury-divider mx-auto mt-4 w-32"></div>
+    @if($bestSellers->count() > 4)
+      <div class="mt-4 flex justify-center gap-2 sm:absolute sm:right-0 sm:top-1/2 sm:mt-0 sm:-translate-y-1/2">
+        <button type="button" @click="slide(-1)" aria-label="Previous" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">‹</button>
+        <button type="button" @click="slide(1)" aria-label="Next" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">›</button>
+      </div>
+    @endif
   </div>
-  <div class="mt-10 grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
-    @foreach($bestSellers->take(4) as $p)
-      @include('storefront.partials.product-card', ['p' => $p])
+  <div x-ref="bsTrack" class="mt-10 flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth" style="scrollbar-width: thin;">
+    @foreach($bestSellers as $p)
+      <div class="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
+        @include('storefront.partials.product-card', ['p' => $p])
+      </div>
     @endforeach
+  </div>
+</section>
+@endif
+
+@if($newArrivals->count())
+<section class="border-t border-gold-200/70 bg-ivory-100 py-16" x-data="{ slide(dir) { $refs.naTrack.scrollBy({ left: dir * 320, behavior: 'smooth' }); } }">
+  <div class="mx-auto max-w-7xl px-4 lg:px-6">
+    <div class="relative text-center">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Fresh Drops</p>
+      <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">New Arrivals</h2>
+      <div class="luxury-divider mx-auto mt-4 w-32"></div>
+      @if($newArrivals->count() > 4)
+        <div class="mt-4 flex justify-center gap-2 sm:absolute sm:right-0 sm:top-1/2 sm:mt-0 sm:-translate-y-1/2">
+          <button type="button" @click="slide(-1)" aria-label="Previous" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">‹</button>
+          <button type="button" @click="slide(1)" aria-label="Next" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">›</button>
+        </div>
+      @endif
+    </div>
+    <div x-ref="naTrack" class="mt-10 flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth" style="scrollbar-width: thin;">
+      @foreach($newArrivals as $p)
+        <div class="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
+          @include('storefront.partials.product-card', ['p' => $p])
+        </div>
+      @endforeach
+    </div>
   </div>
 </section>
 @endif

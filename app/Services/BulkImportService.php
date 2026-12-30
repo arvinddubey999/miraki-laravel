@@ -210,15 +210,50 @@ class BulkImportService
             }
 
             $url = $this->media->upload($file, 'products');
-            $count = $product->images()->count();
-            ProductImage::create([
-                'product_id' => $product->id,
-                'url' => $url,
-                'alt_text' => $product->name,
-                'is_primary' => $count === 0,
-                'sort_order' => $count,
-            ]);
-            $matched[] = ['file' => $originalName, 'sku' => $product->sku, 'url' => $url, 'type' => 'IMAGE'];
+
+            // Detect slot index from suffix: SKU.jpg -> 0, SKU-1.jpg -> 0, SKU-2.jpg -> 1, SKU_3.jpg -> 2, SKU (2).jpg -> 1
+            $slotOrder = null;
+            if (preg_match('/[-_](\d{1,2})$/', $cleanCopy, $sm)) {
+                $slotOrder = max(0, ((int) $sm[1]) - 1);
+            } elseif (preg_match('/\s*\((\d{1,2})\)\s*$/', $base, $cm)) {
+                $slotOrder = max(0, ((int) $cm[1]) - 1);
+            } elseif (strtolower($base) === strtolower($product->sku)) {
+                $slotOrder = 0;
+            }
+
+            // Upsert: match by exact filename tag (alt_text) OR same slot index on same product!
+            $existingImg = ProductImage::where('product_id', $product->id)
+                ->where(function ($q) use ($base, $slotOrder) {
+                    $q->whereRaw('LOWER(alt_text) = ?', [strtolower($base)]);
+                    if ($slotOrder !== null) {
+                        $q->orWhere('sort_order', $slotOrder);
+                    }
+                })
+                ->first();
+
+            if ($existingImg) {
+                $oldUrl = $existingImg->url;
+                $existingImg->update([
+                    'url' => $url,
+                    'alt_text' => $base,
+                    'is_primary' => ($slotOrder === 0) || $existingImg->is_primary,
+                ]);
+                if ($oldUrl && $oldUrl !== $url) {
+                    $this->media->cleanupOrphanedUrls([$oldUrl]);
+                }
+                $matched[] = ['file' => $originalName, 'sku' => $product->sku, 'url' => $url, 'type' => 'UPDATED'];
+            } else {
+                $count = $product->images()->count();
+                $order = $slotOrder ?? $count;
+                ProductImage::create([
+                    'product_id' => $product->id,
+                    'url' => $url,
+                    'alt_text' => $base,
+                    'is_primary' => ($count === 0 || $order === 0),
+                    'sort_order' => $order,
+                ]);
+                $matched[] = ['file' => $originalName, 'sku' => $product->sku, 'url' => $url, 'type' => 'IMAGE'];
+            }
         }
 
         return ['uploadedCount' => count($matched), 'matched' => $matched, 'unmatched' => $unmatched];

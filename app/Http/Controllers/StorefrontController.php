@@ -36,8 +36,22 @@ class StorefrontController extends Controller
         $banners = Banner::where('is_active', true)->where('placement', 'HERO')->orderBy('sort_order')->get();
         $categories = Category::where('is_active', true)->where('is_featured', true)->orderBy('sort_order')->take(7)->get();
         $products = Product::with(['category', 'images', 'reviews'])->where('is_active', true)->orderBy('sort_order')->latest()->take(20)->get();
-        $bestSellers = $products->where('is_best_seller', true)->values();
-        $newArrivals = $products->where('is_new_arrival', true)->values();
+        $bestSellers = Product::with(['category', 'images', 'reviews'])
+            ->where('is_active', true)
+            ->where('is_best_seller', true)
+            ->whereHas('images')
+            ->orderBy('sort_order')
+            ->latest()
+            ->take(8)
+            ->get();
+        $newArrivals = Product::with(['category', 'images', 'reviews'])
+            ->where('is_active', true)
+            ->where('is_new_arrival', true)
+            ->whereHas('images')
+            ->orderBy('sort_order')
+            ->latest()
+            ->take(8)
+            ->get();
         $necklaces = $products->filter(fn ($p) => $p->category?->slug === 'necklaces')->values();
         $showcase = $necklaces->count() ? $necklaces : $products;
 

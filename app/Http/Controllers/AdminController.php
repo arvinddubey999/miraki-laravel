@@ -307,6 +307,9 @@ class AdminController extends Controller
             $product->images()->update(['is_primary' => false]);
             $first->update(['is_primary' => true, 'sort_order' => 0]);
         }
+        if (request()->expectsJson()) {
+            return response()->json(['ok' => true, 'deletedFile' => $deleted]);
+        }
         return back()->with('success', $deleted ? 'Image removed & deleted from server!' : 'Image removed.');
     }
 
@@ -390,6 +393,9 @@ class AdminController extends Controller
     {
         $request->validate(['files' => 'required|array', 'files.*' => 'file|max:51200']);
         $res = $this->bulk->bulkUploadImages($request->file('files'));
+        if ($request->expectsJson()) {
+            return response()->json($res);
+        }
         return back()->with('imgResult', $res);
     }
 
@@ -660,8 +666,15 @@ class AdminController extends Controller
             'FREE Pan-India Delivery on All Orders',
             'Get Extra Rs. 75 OFF on Prepaid Orders | COD Available',
         ]));
+        $saleTimer = SiteSetting::getValue('sale_timer', [
+            'enabled' => false,
+            'label' => 'SALE ENDS IN',
+            'ends_at' => '',
+        ]);
+        $categories = Category::orderBy('sort_order')->get();
+        $categoryBanners = SiteSetting::getValue('category_banners', []);
 
-        return view('admin.settings', compact('profile', 'social', 'gateways', 'announcements'));
+        return view('admin.settings', compact('profile', 'social', 'gateways', 'announcements', 'saleTimer', 'categories', 'categoryBanners'));
     }
 
     public function saveSettings(Request $request)
@@ -694,10 +707,44 @@ class AdminController extends Controller
             'cod_enabled' => $request->boolean('cod_enabled'),
         ], 'PAYMENT');
 
+        SiteSetting::setValue('sale_timer', [
+            'enabled' => $request->boolean('sale_timer_enabled'),
+            'label' => trim((string) $request->input('sale_timer_label', 'SALE ENDS IN')),
+            'ends_at' => trim((string) $request->input('sale_timer_ends_at', '')),
+        ], 'PROMOTION');
+
         $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string) $request->input('announcements', '')))));
         SiteSetting::setValue('announcements', $lines, 'BRANDING');
 
-        return back()->with('success', 'Settings saved! Invoice, Footer, Gateways & Header Announcement updated live.');
+        return back()->with('success', 'Settings saved! Invoice, Footer, Gateways, Sale Timer & Announcements updated live.');
+    }
+
+    public function saveCategoryBanner(Request $request)
+    {
+        $request->validate([
+            'category_slug' => 'required|string',
+            'image' => 'nullable|image|max:8192',
+        ]);
+        $slug = $request->input('category_slug');
+        $all = SiteSetting::getValue('category_banners', []);
+        $current = $all[$slug] ?? [];
+
+        $imageUrl = $current['image_url'] ?? null;
+        if ($request->hasFile('image')) {
+            $oldUrl = $imageUrl;
+            $imageUrl = $this->media->upload($request->file('image'), 'banners');
+            if ($oldUrl) $this->media->cleanupOrphanedUrls([$oldUrl]);
+        }
+
+        $all[$slug] = [
+            'badge' => trim((string) $request->input('badge', 'MIRAKI Collection')),
+            'title' => trim((string) $request->input('title', '')),
+            'subtitle' => trim((string) $request->input('subtitle', '')),
+            'image_url' => $imageUrl,
+        ];
+        SiteSetting::setValue('category_banners', $all, 'BRANDING');
+
+        return back()->with('success', "Category banner saved for {$slug}!");
     }
 
     public function customers()

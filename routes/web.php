@@ -106,4 +106,5 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/customers', [AdminController::class, 'customers'])->name('customers');
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
     Route::post('/settings', [AdminController::class, 'saveSettings'])->name('settings.save');
+    Route::post('/settings/category-banner', [AdminController::class, 'saveCategoryBanner'])->name('settings.catBanner');
 });

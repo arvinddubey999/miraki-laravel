@@ -161,13 +161,27 @@
           </div>
           <div>
             <label class="mb-1 block text-xs font-semibold">Upload Images (multiple allowed)</label>
-            <input type="file" name="images[]" multiple accept="image/*" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" />
+            <input type="file" x-ref="imgInput" name="images[]" multiple accept="image/*" @change="onNewImages($event)" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" />
           </div>
           <div>
             <label class="mb-1 block text-xs font-semibold">Upload Product Video (MP4/WebM)</label>
             <input type="file" name="video" accept="video/mp4,video/webm,video/quicktime" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" />
           </div>
         </div>
+
+        <template x-if="newPreviews.length">
+          <div>
+            <p class="mb-1.5 text-xs font-semibold text-emerald-700">New Images Selected (Preview — <span x-text="newPreviews.length"></span>)</p>
+            <div class="flex flex-wrap gap-2">
+              <template x-for="(np, idx) in newPreviews" :key="np.url">
+                <div class="relative h-16 w-14 overflow-hidden rounded-lg border-2 border-emerald-400">
+                  <img :src="np.url" class="h-full w-full object-cover" />
+                  <button type="button" @click="removeNewPreview(idx)" class="absolute right-0.5 top-0.5 rounded-full bg-rose-700 px-1 text-[9px] text-white">✕</button>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
 
         <div class="flex flex-wrap gap-4 text-xs font-semibold">
           <label class="flex items-center gap-1.5"><input type="checkbox" name="is_active" value="1" x-model="form.is_active" /> Live on Storefront</label>
@@ -177,12 +191,12 @@
 
         <template x-if="form.images && form.images.length">
           <div>
-            <p class="mb-1.5 text-xs font-semibold">Current Images</p>
+            <p class="mb-1.5 text-xs font-semibold">Current Images <span class="font-normal text-obsidian-700/60">(Click × to remove instantly)</span></p>
             <div class="flex flex-wrap gap-2">
               <template x-for="im in form.images" :key="im.id">
-                <div class="relative h-16 w-14 overflow-hidden rounded-lg border border-gold-300">
-                  <img :src="im.url" class="h-full w-full object-cover" />
-                  <button type="button" @click="deleteImg(im.id)" class="absolute right-0.5 top-0.5 rounded-full bg-rose-700 px-1 text-[9px] text-white">✕</button>
+                <div class="relative h-16 w-14 overflow-hidden rounded-lg border border-gold-300 bg-ivory-100">
+                  <img :src="im.url" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2296%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f7f3ec%22/><text x=%2250%25%22 y=%2252%25%22 font-size=%2210%22 text-anchor=%22middle%22 fill=%22%239a8a70%22>404</text></svg>';" class="h-full w-full object-cover" />
+                  <button type="button" @click="deleteImg(im.id)" class="absolute right-0.5 top-0.5 rounded-full bg-rose-700 px-1 text-[9px] text-white hover:bg-rose-800">✕</button>
                 </div>
               </template>
             </div>
@@ -205,21 +219,43 @@ function productManager() {
     dragged: null,
     saved: false,
     form: { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, selling_price: '', mrp: '', stock_qty: 10, purity: 'K18', material_text: '', tags: '', short_desc: '', is_active: true, is_best_seller: false, is_new_arrival: true, images: [] },
+    newFiles: [],
+    newPreviews: [],
+    clearNewPreviews() {
+      this.newPreviews.forEach(p => URL.revokeObjectURL(p.url));
+      this.newPreviews = [];
+      this.newFiles = [];
+      if (this.$refs.imgInput) this.$refs.imgInput.value = '';
+    },
+    onNewImages(e) {
+      this.newPreviews.forEach(p => URL.revokeObjectURL(p.url));
+      this.newFiles = Array.from(e.target.files || []);
+      this.newPreviews = this.newFiles.map(f => ({ name: f.name, url: URL.createObjectURL(f) }));
+    },
+    removeNewPreview(idx) {
+      URL.revokeObjectURL(this.newPreviews[idx].url);
+      this.newPreviews.splice(idx, 1);
+      this.newFiles.splice(idx, 1);
+      const dt = new DataTransfer();
+      this.newFiles.forEach(f => dt.items.add(f));
+      if (this.$refs.imgInput) this.$refs.imgInput.files = dt.files;
+    },
     openNew() {
+      this.clearNewPreviews();
       this.form = { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, selling_price: '', mrp: '', stock_qty: 10, purity: 'K18', material_text: '', tags: '', short_desc: '', is_active: true, is_best_seller: false, is_new_arrival: true, images: [] };
       this.modalOpen = true;
     },
     openEdit(p) {
+      this.clearNewPreviews();
       this.form = { ...p, is_active: !!p.is_active, is_best_seller: !!p.is_best_seller, is_new_arrival: !!p.is_new_arrival };
       this.modalOpen = true;
     },
     async deleteImg(id) {
-      if (!confirm('Delete this image from server?')) return;
+      this.form.images = this.form.images.filter(i => i.id !== id);
       await fetch('/admin/product-images/' + id, {
         method: 'DELETE',
-        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }
+        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }
       });
-      this.form.images = this.form.images.filter(i => i.id !== id);
     },
     dragStart(e) { this.dragged = e.currentTarget; },
     async drop(e) {

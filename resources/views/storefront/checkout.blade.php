@@ -191,7 +191,7 @@ function checkoutPage() {
       city: @js($addresses->firstWhere('is_default', true)?->city ?? $addresses->first()?->city ?? ''),
       state: @js($addresses->firstWhere('is_default', true)?->state ?? $addresses->first()?->state ?? ''),
       pincode: @js($addresses->firstWhere('is_default', true)?->pincode ?? $addresses->first()?->pincode ?? ''),
-      payment_method: @js(!empty($gateways['cod_enabled']) ? 'COD' : (!empty($gateways['razorpay_enabled']) ? 'RAZORPAY' : 'CASHFREE')),
+      payment_method: @js(!empty($gateways['cashfree_enabled']) ? 'CASHFREE' : (!empty($gateways['razorpay_enabled']) ? 'RAZORPAY' : 'COD')),
     },
     couponCode: '',
     couponDiscount: 0,

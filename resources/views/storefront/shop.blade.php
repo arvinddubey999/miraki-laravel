@@ -1,11 +1,25 @@
 @extends('layouts.storefront')
 @section('title', ($currentCategory ? $currentCategory->name : 'Shop All Jewellery') . ' | MIRAKI JEWELS')
 @section('content')
+@php
+  $catBanners = \App\Models\SiteSetting::getValue('category_banners', []);
+  $cb = $currentCategory ? ($catBanners[$currentCategory->slug] ?? []) : [];
+  $bannerImg = $cb['image_url'] ?? null;
+  $bannerBadge = $cb['badge'] ?? 'MIRAKI Collection';
+  $bannerTitle = $cb['title'] ?? ($currentCategory ? $currentCategory->name : 'Shop All Jewellery');
+  $bannerDesc = $cb['subtitle'] ?? ($currentCategory?->description ?: 'Anti-tarnish, waterproof & skin-safe luxury pieces.');
+@endphp
 <div class="mx-auto max-w-7xl px-4 py-10 lg:px-6">
-  <div class="rounded-3xl bg-obsidian-900 px-8 py-12 text-center text-white">
-    <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-gold-400">MIRAKI Collection</p>
-    <h1 class="mt-1 font-serif text-4xl sm:text-5xl">{{ $currentCategory ? $currentCategory->name : 'Shop All Jewellery' }}</h1>
-    <p class="mt-2 text-sm text-ivory-200/75">Anti-tarnish, waterproof &amp; skin-safe luxury pieces.</p>
+  <div class="relative overflow-hidden rounded-3xl bg-obsidian-900 px-8 py-14 text-center text-white">
+    @if($bannerImg)
+      <img src="{{ $bannerImg }}" alt="{{ $bannerTitle }}" class="absolute inset-0 h-full w-full object-cover opacity-55" />
+      <div class="absolute inset-0 bg-gradient-to-t from-obsidian-950/85 via-obsidian-950/50 to-obsidian-950/60"></div>
+    @endif
+    <div class="relative z-10">
+      <p class="text-[11px] font-bold uppercase tracking-[0.22em] text-gold-400">{{ $bannerBadge }}</p>
+      <h1 class="mt-1 font-serif text-4xl sm:text-5xl">{{ $bannerTitle }}</h1>
+      <p class="mx-auto mt-2 max-w-2xl text-sm text-ivory-200/85">{{ $bannerDesc }}</p>
+    </div>
   </div>
 
   <form method="GET" class="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-gold-200 bg-white p-4">
