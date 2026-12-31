@@ -1,13 +1,16 @@
 @extends('layouts.storefront')
 @section('content')
 
-{{-- 1. Hero Slider --}}
-<section x-data="{ idx: 0, total: {{ max(1, $banners->count()) }} }" x-init="if(total > 1) setInterval(() => idx = (idx + 1) % total, 5500)" class="relative h-[460px] w-full overflow-hidden bg-obsidian-950 sm:h-[540px]">
+{{-- 1. Hero Slider with Left/Right Arrows & Touch Swipe (SS 1 & Mobile) --}}
+<section x-data="{ idx: 0, total: {{ max(1, $banners->count()) }}, tx: 0, prev() { this.idx = (this.idx - 1 + this.total) % this.total; }, next() { this.idx = (this.idx + 1) % this.total; }, tStart(e) { this.tx = e.changedTouches[0].clientX; }, tEnd(e) { const dx = e.changedTouches[0].clientX - this.tx; if (Math.abs(dx) > 40) { dx < 0 ? this.next() : this.prev(); } } }"
+         x-init="if(total > 1) setInterval(() => next(), 5500)"
+         @touchstart.passive="tStart($event)" @touchend.passive="tEnd($event)"
+         class="relative h-[440px] w-full overflow-hidden bg-obsidian-950 sm:h-[540px] touch-pan-y">
   @foreach($banners as $i => $b)
     <div x-show="idx === {{ $i }}" x-transition.opacity.duration.700ms class="absolute inset-0">
       <img src="{{ $b->image_url }}" alt="{{ $b->title }}" class="absolute inset-0 h-full w-full object-cover opacity-85" />
       <div class="absolute inset-0 bg-gradient-to-r from-obsidian-950/90 via-obsidian-950/55 to-transparent"></div>
-      <div class="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-center px-6 lg:px-10">
+      <div class="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-center px-6 sm:px-14 lg:px-16">
         @if($b->badge_text)
           <p class="mb-3 inline-flex w-fit rounded-full border border-gold-400/50 bg-gold-500/15 px-4 py-1 text-[11px] font-bold uppercase tracking-[0.22em] text-gold-300">{{ $b->badge_text }}</p>
         @endif
@@ -17,12 +20,14 @@
         @endif
         <div class="mt-7 flex flex-wrap gap-3">
           <a href="{{ $b->cta_href ?: '/shop' }}" class="rounded-full bg-gold-500 px-8 py-3 text-xs font-bold uppercase tracking-[0.16em] text-obsidian-950 transition hover:bg-gold-300">{{ $b->cta_label ?: 'Shop Now' }} →</a>
-          <a href="{{ route('shop') }}" class="rounded-full border border-gold-300/60 px-8 py-3 text-xs font-bold uppercase tracking-[0.16em] text-gold-100 hover:bg-white/10">Explore All</a>
+          <a href="{{ route('shop') }}" class="rounded-full border border-gold-300/60 px-8 py-3 text-xs font-bold uppercase tracking-[0.16em] text-gold-100 hover:bg-white/10">Explore Full Vault</a>
         </div>
       </div>
     </div>
   @endforeach
   @if($banners->count() > 1)
+    <button type="button" @click="prev()" aria-label="Previous slide" class="absolute left-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-obsidian-950/55 text-2xl text-white backdrop-blur-sm transition hover:border-gold-400 hover:bg-obsidian-950/90 hover:text-gold-300 sm:left-5">‹</button>
+    <button type="button" @click="next()" aria-label="Next slide" class="absolute right-3 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-white/30 bg-obsidian-950/55 text-2xl text-white backdrop-blur-sm transition hover:border-gold-400 hover:bg-obsidian-950/90 hover:text-gold-300 sm:right-5">›</button>
     <div class="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 gap-2">
       @foreach($banners as $i => $b)
         <button @click="idx = {{ $i }}" :class="idx === {{ $i }} ? 'w-8 bg-gold-400' : 'w-2 bg-white/40'" class="h-2 rounded-full transition-all"></button>
@@ -103,23 +108,23 @@
 
 @if($bestSellers->count())
 <section class="mx-auto max-w-7xl px-4 py-16 lg:px-6" x-data="{ slide(dir) { $refs.bsTrack.scrollBy({ left: dir * 320, behavior: 'smooth' }); } }">
-  <div class="relative text-center">
-    <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Most Loved</p>
-    <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">Best Sellers</h2>
-    <div class="luxury-divider mx-auto mt-4 w-32"></div>
-    @if($bestSellers->count() > 4)
-      <div class="mt-4 flex justify-center gap-2 sm:absolute sm:right-0 sm:top-1/2 sm:mt-0 sm:-translate-y-1/2">
-        <button type="button" @click="slide(-1)" aria-label="Previous" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">‹</button>
-        <button type="button" @click="slide(1)" aria-label="Next" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">›</button>
-      </div>
-    @endif
+  <div class="flex items-end justify-between gap-4">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Most Loved</p>
+      <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">Bestselling Creations</h2>
+    </div>
+    <a href="{{ route('shop', ['sort' => 'newest']) }}" class="text-xs font-bold uppercase tracking-[0.16em] text-obsidian-800 transition hover:text-gold-700 whitespace-nowrap">See All →</a>
   </div>
-  <div x-ref="bsTrack" class="mt-10 flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth" style="scrollbar-width: thin;">
-    @foreach($bestSellers as $p)
-      <div class="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
-        @include('storefront.partials.product-card', ['p' => $p])
-      </div>
-    @endforeach
+  <div class="relative mt-8">
+    <button type="button" @click="slide(-1)" aria-label="Previous" class="absolute -left-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ivory-200 bg-white text-2xl text-obsidian-900 shadow-lg transition hover:border-gold-400 hover:bg-obsidian-900 hover:text-gold-200 sm:flex lg:-left-4">‹</button>
+    <div x-ref="bsTrack" class="no-scrollbar flex gap-5 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth">
+      @foreach($bestSellers as $p)
+        <div class="w-[62%] shrink-0 snap-start sm:w-[32%] lg:w-[23.5%]">
+          @include('storefront.partials.product-card', ['p' => $p])
+        </div>
+      @endforeach
+    </div>
+    <button type="button" @click="slide(1)" aria-label="Next" class="absolute -right-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ivory-200 bg-white text-2xl text-obsidian-900 shadow-lg transition hover:border-gold-400 hover:bg-obsidian-900 hover:text-gold-200 sm:flex lg:-right-4">›</button>
   </div>
 </section>
 @endif
@@ -127,23 +132,23 @@
 @if($newArrivals->count())
 <section class="border-t border-gold-200/70 bg-ivory-100 py-16" x-data="{ slide(dir) { $refs.naTrack.scrollBy({ left: dir * 320, behavior: 'smooth' }); } }">
   <div class="mx-auto max-w-7xl px-4 lg:px-6">
-    <div class="relative text-center">
-      <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Fresh Drops</p>
-      <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">New Arrivals</h2>
-      <div class="luxury-divider mx-auto mt-4 w-32"></div>
-      @if($newArrivals->count() > 4)
-        <div class="mt-4 flex justify-center gap-2 sm:absolute sm:right-0 sm:top-1/2 sm:mt-0 sm:-translate-y-1/2">
-          <button type="button" @click="slide(-1)" aria-label="Previous" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">‹</button>
-          <button type="button" @click="slide(1)" aria-label="Next" class="flex h-10 w-10 items-center justify-center rounded-full border border-gold-400 bg-white text-xl hover:bg-obsidian-900 hover:text-gold-200">›</button>
-        </div>
-      @endif
+    <div class="flex items-end justify-between gap-4">
+      <div>
+        <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-700">Fresh Drops</p>
+        <h2 class="mt-1 font-serif text-4xl font-medium sm:text-5xl">New Arrivals</h2>
+      </div>
+      <a href="{{ route('shop', ['sort' => 'newest']) }}" class="text-xs font-bold uppercase tracking-[0.16em] text-obsidian-800 transition hover:text-gold-700 whitespace-nowrap">See All →</a>
     </div>
-    <div x-ref="naTrack" class="mt-10 flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory scroll-smooth" style="scrollbar-width: thin;">
-      @foreach($newArrivals as $p)
-        <div class="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
-          @include('storefront.partials.product-card', ['p' => $p])
-        </div>
-      @endforeach
+    <div class="relative mt-8">
+      <button type="button" @click="slide(-1)" aria-label="Previous" class="absolute -left-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ivory-200 bg-white text-2xl text-obsidian-900 shadow-lg transition hover:border-gold-400 hover:bg-obsidian-900 hover:text-gold-200 sm:flex lg:-left-4">‹</button>
+      <div x-ref="naTrack" class="no-scrollbar flex gap-5 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth">
+        @foreach($newArrivals as $p)
+          <div class="w-[62%] shrink-0 snap-start sm:w-[32%] lg:w-[23.5%]">
+            @include('storefront.partials.product-card', ['p' => $p])
+          </div>
+        @endforeach
+      </div>
+      <button type="button" @click="slide(1)" aria-label="Next" class="absolute -right-2 top-1/2 z-20 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-ivory-200 bg-white text-2xl text-obsidian-900 shadow-lg transition hover:border-gold-400 hover:bg-obsidian-900 hover:text-gold-200 sm:flex lg:-right-4">›</button>
     </div>
   </div>
 </section>

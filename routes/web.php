@@ -55,6 +55,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
 
     Route::get('/categories', [AdminController::class, 'categories'])->name('categories');
     Route::post('/categories', [AdminController::class, 'storeCategory'])->name('categories.store');
+    Route::post('/categories/{category}/update', [AdminController::class, 'updateCategory'])->name('categories.update');
     Route::post('/categories/{category}/image', [AdminController::class, 'uploadCategoryImage'])->name('categories.image');
     Route::patch('/categories/{category}/toggle', [AdminController::class, 'toggleCategory'])->name('categories.toggle');
     Route::post('/categories/reorder', [AdminController::class, 'reorderCategories'])->name('categories.reorder');
@@ -67,6 +68,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::delete('/product-images/{image}', [AdminController::class, 'deleteProductImage'])->name('products.image.delete');
     Route::post('/products/reorder', [AdminController::class, 'reorderProducts'])->name('products.reorder');
     Route::post('/products/auto-mix', [AdminController::class, 'autoMixVendors'])->name('products.mix');
+    Route::post('/products/{product}/add-image-url', [AdminController::class, 'addProductImageUrl'])->name('products.image.url');
+    Route::post('/products/{product}/reorder-images', [AdminController::class, 'reorderProductImages'])->name('products.images.reorder');
 
     Route::get('/import', [AdminController::class, 'importPage'])->name('import');
     Route::get('/import/template', [AdminController::class, 'downloadTemplate'])->name('import.template');
@@ -74,9 +77,17 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/import/images', [AdminController::class, 'importImages'])->name('import.images');
 
     Route::get('/banners', [AdminController::class, 'banners'])->name('banners');
+    Route::post('/banners/announcements', [AdminController::class, 'saveAnnouncements'])->name('banners.announcements');
     Route::post('/banners', [AdminController::class, 'storeBanner'])->name('banners.store');
     Route::post('/banners/{banner}', [AdminController::class, 'updateBanner'])->name('banners.update');
     Route::delete('/banners/{banner}', [AdminController::class, 'deleteBanner'])->name('banners.delete');
+
+    Route::get('/storefront-labels', [AdminController::class, 'storefrontLabels'])->name('storefront.labels');
+    Route::post('/storefront-labels/save-labels', [AdminController::class, 'saveStorefrontLabels'])->name('storefront.labels.save');
+    Route::post('/storefront-labels/save-category', [AdminController::class, 'saveCategoryConfig'])->name('storefront.category.save');
+    Route::post('/storefront-labels/upload-slide', [AdminController::class, 'uploadCategorySlideImage'])->name('storefront.slide.upload');
+    Route::post('/storefront-labels/save-prepaid', [AdminController::class, 'savePrepaidGift'])->name('storefront.prepaid.save');
+    Route::post('/storefront-labels/save-payment-offers', [AdminController::class, 'savePaymentOffers'])->name('storefront.paymentOffers.save');
 
     Route::get('/orders', [AdminController::class, 'orders'])->name('orders');
     Route::patch('/orders/{order}/status', [AdminController::class, 'updateOrderStatus'])->name('orders.status');
@@ -88,7 +99,18 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::post('/enquiries/mark-all-read', [AdminController::class, 'markAllEnquiriesRead'])->name('enquiries.readAll');
 
     Route::get('/returns', [AdminController::class, 'returns'])->name('returns');
+    Route::post('/returns', [AdminController::class, 'storeReturn'])->name('returns.store');
     Route::patch('/returns/{returnRequest}', [AdminController::class, 'updateReturn'])->name('returns.update');
+
+    Route::get('/analytics', [AdminController::class, 'analytics'])->name('analytics');
+    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports/export', [AdminController::class, 'exportReportsCsv'])->name('reports.export');
+    Route::get('/payments', [AdminController::class, 'payments'])->name('payments');
+    Route::post('/payments/gateways', [AdminController::class, 'savePaymentGateways'])->name('payments.save');
+    Route::get('/messaging', [AdminController::class, 'messaging'])->name('messaging');
+    Route::post('/messaging/broadcast', [AdminController::class, 'sendBroadcast'])->name('messaging.broadcast');
+    Route::post('/messaging/wishlist-alerts', [AdminController::class, 'sendWishlistAlerts'])->name('messaging.wishlist');
+    Route::post('/messaging/cart-sweep', [AdminController::class, 'runAbandonedCartSweep'])->name('messaging.sweep');
 
     Route::get('/reviews', [AdminController::class, 'reviews'])->name('reviews');
     Route::post('/reviews', [AdminController::class, 'storeReview'])->name('reviews.store');
@@ -103,6 +125,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/scanner', [AdminController::class, 'scanner'])->name('scanner');
     Route::post('/scanner/adjust', [AdminController::class, 'scanAdjust'])->name('scanner.adjust');
 
+    Route::get('/inventory', [AdminController::class, 'inventory'])->name('inventory');
+    Route::post('/inventory/{product}/move', [AdminController::class, 'moveInventory'])->name('inventory.move');
+    Route::get('/labels', [AdminController::class, 'labelsStudio'])->name('labels');
+    Route::get('/accounting', [AdminController::class, 'accounting'])->name('accounting');
+    Route::get('/accounting/export', [AdminController::class, 'exportAccounting'])->name('accounting.export');
     Route::get('/customers', [AdminController::class, 'customers'])->name('customers');
     Route::get('/settings', [AdminController::class, 'settings'])->name('settings');
     Route::post('/settings', [AdminController::class, 'saveSettings'])->name('settings.save');

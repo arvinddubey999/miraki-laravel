@@ -109,7 +109,7 @@ class StorefrontController extends Controller
             ->where('id', '!=', $product->id)
             ->where('is_active', true)
             ->orderBy('sort_order')
-            ->take(4)
+            ->take(10)
             ->get();
 
         $activeOffers = PromoOffer::where('is_active', true)->get();

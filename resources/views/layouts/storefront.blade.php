@@ -28,22 +28,67 @@
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
   <style>
     [x-cloak] { display: none !important; }
+    html, body { overflow-x: hidden; max-width: 100%; }
     .luxury-divider { height: 1px; background: linear-gradient(90deg, transparent, #C0A97C, transparent); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes miraki-marquee {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .animate-miraki-marquee {
+      display: flex;
+      width: max-content;
+      animation: miraki-marquee 26s linear infinite;
+    }
+    .animate-miraki-marquee:hover { animation-play-state: paused; }
+    /* Flashlight / Sheen sweep left-to-right on product card hover */
+    .product-sheen { position: relative; overflow: hidden; }
+    .product-sheen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      width: 55%;
+      height: 100%;
+      background: linear-gradient(110deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.42) 50%, rgba(255,255,255,0) 100%);
+      transform: translateX(-140%) skewX(-18deg);
+      pointer-events: none;
+      z-index: 10;
+    }
+    .group:hover .product-sheen::after {
+      animation: miraki-sheen 0.85s ease-out forwards;
+    }
+    @keyframes miraki-sheen {
+      0% { transform: translateX(-140%) skewX(-18deg); }
+      100% { transform: translateX(260%) skewX(-18deg); }
+    }
   </style>
 </head>
 @php
-  $navCats = \App\Models\Category::where('is_active', true)->where('is_featured', true)->orderBy('sort_order')->take(6)->get();
-  $announcements = \App\Models\SiteSetting::getValue('announcements', ['FREE Pan-India Delivery on All Orders', 'Get Extra Rs. 75 OFF on Prepaid Orders | COD Available']);
+  $navCats = \App\Models\Category::where('is_active', true)->where('is_featured', true)->orderBy('sort_order')->take(7)->get();
+  $b1gxBadges = \App\Services\StorefrontConfig::headerB1gxBadges();
+  $activeCatSlug = request()->route('categorySlug');
+  if (!$activeCatSlug && isset($product) && $product?->category) {
+      $activeCatSlug = $product->category->slug;
+  }
+  $announcements = \App\Models\SiteSetting::getValue('announcements', ['Anti-Tarnish & Skin Safe Jewellery • Waterproof Daily Wear', 'FREE Pan-India Delivery on All Orders', 'Get Extra Rs. 75 OFF on Prepaid Orders | COD Available']);
+  if (!is_array($announcements) || empty($announcements)) {
+      $announcements = ['Anti-Tarnish & Skin Safe Jewellery • Waterproof Daily Wear'];
+  }
   $storeProfile = \App\Models\SiteSetting::getValue('store_profile', ['storeName' => 'MIRAKI JEWELS', 'phone' => '+91 8169426418', 'email' => 'mirakijewels.india@gmail.com']);
   $socialLinks = \App\Models\SiteSetting::getValue('social_links', ['instagram' => 'https://www.instagram.com/miraqijewels/', 'whatsapp' => '918169426418']);
   $waHref = 'https://wa.me/' . preg_replace('/\D/', '', $socialLinks['whatsapp'] ?? '918169426418');
 @endphp
 <body class="bg-ivory-50 text-obsidian-900 font-sans antialiased" x-data="mirakiStore()" x-init="init()">
 
-  {{-- Top Obsidian Announcement Carousel --}}
-  <div class="bg-obsidian-950 text-gold-200 border-b border-gold-500/25" x-data="{ i: 0, msgs: @js($announcements) }" x-init="setInterval(() => i = (i + 1) % msgs.length, 4000)">
-    <div class="mx-auto flex max-w-7xl items-center justify-center px-4 py-1.5 text-[11px] font-medium tracking-[0.08em]">
-      <span x-text="msgs[i]"></span>
+  {{-- Top Obsidian Announcement Carousel with Prev/Next Arrows (SS 1) --}}
+  <div class="bg-obsidian-950 text-gold-200 border-b border-gold-500/25"
+       x-data="{ i: 0, msgs: @js(array_values($announcements)), prev() { this.i = (this.i - 1 + this.msgs.length) % this.msgs.length; }, next() { this.i = (this.i + 1) % this.msgs.length; } }"
+       x-init="if(msgs.length > 1) setInterval(() => next(), 4500)">
+    <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-1.5 text-[11px] font-medium tracking-[0.06em]">
+      <button type="button" @click="prev()" aria-label="Previous announcement" class="px-2 text-gold-300/80 transition hover:text-white {{ count($announcements) > 1 ? '' : 'invisible' }}">‹</button>
+      <span class="truncate px-2 text-center" x-text="msgs[i]"></span>
+      <button type="button" @click="next()" aria-label="Next announcement" class="px-2 text-gold-300/80 transition hover:text-white {{ count($announcements) > 1 ? '' : 'invisible' }}">›</button>
     </div>
   </div>
 
@@ -65,13 +110,21 @@
         </a>
       </div>
 
-      <nav class="hidden items-center gap-5 lg:flex">
+      <nav class="hidden items-center gap-5 lg:flex pt-1">
         @foreach($navCats as $cat)
-          <a href="{{ route('shop.category', $cat->slug) }}" class="text-[13px] font-medium tracking-wide text-obsidian-800 transition hover:text-gold-700 {{ request()->is('shop/' . $cat->slug) ? 'text-gold-700 font-semibold' : '' }}">
+          @php
+            $isActiveNav = $activeCatSlug === $cat->slug || request()->is('shop/' . $cat->slug);
+            $catBadge = $b1gxBadges[$cat->slug] ?? ($b1gxBadges['*'] ?? null);
+          @endphp
+          <a href="{{ route('shop.category', $cat->slug) }}"
+             class="relative text-[13px] tracking-wide transition hover:text-gold-600 {{ $isActiveNav ? 'text-gold-600 font-semibold' : 'font-medium text-obsidian-800' }}">
+            @if($catBadge)
+              <span class="pointer-events-none absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-rose-600 px-1.5 py-[1px] text-[8px] font-extrabold uppercase tracking-wide text-white shadow-sm">{{ $catBadge }}</span>
+            @endif
             {{ $cat->name }}
           </a>
         @endforeach
-        <a href="{{ route('exchange') }}" class="text-[13px] font-medium tracking-wide text-obsidian-800 hover:text-gold-700">Exchange Order</a>
+        <a href="{{ route('exchange') }}" class="text-[13px] tracking-wide transition hover:text-gold-600 {{ request()->routeIs('exchange') ? 'text-gold-600 font-semibold' : 'font-medium text-obsidian-800' }}">Exchange Order</a>
       </nav>
 
       <div class="flex items-center gap-1.5 sm:gap-2.5">
@@ -114,7 +167,7 @@
             </div>
           </div>
         @else
-          <a href="{{ route('login') }}" class="rounded-full border border-gold-400 bg-obsidian-900 px-3.5 py-1.5 text-[11px] font-semibold text-gold-200 hover:bg-gold-600 hover:text-white">Sign In</a>
+          <a href="{{ route('login') }}" class="shrink-0 whitespace-nowrap rounded-full border border-gold-400 bg-obsidian-900 px-3 py-1.5 text-[11px] font-semibold text-gold-200 hover:bg-gold-600 hover:text-white">Sign In</a>
         @endauth
       </div>
     </div>
@@ -183,30 +236,36 @@
   {{-- Toast --}}
   <div x-show="toast" x-cloak x-text="toast" class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-obsidian-900 px-6 py-2.5 text-xs font-semibold text-gold-200 shadow-2xl"></div>
 
-  {{-- Footer --}}
+  {{-- Footer (SS 3) --}}
   <footer class="mt-16 bg-obsidian-900 text-ivory-100 border-t border-gold-500/30">
     <div class="border-b border-white/10">
       <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-4 py-10 text-center lg:flex-row lg:px-6 lg:text-left">
         <div>
-          <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-gold-400">The Private Circle</p>
-          <h3 class="mt-1 font-serif text-3xl text-white">Early Access to New Anti-Tarnish Drops</h3>
+          <p class="text-[10px] font-bold uppercase tracking-[0.26em] text-gold-400">The Private Circle</p>
+          <h3 class="mt-1 font-serif text-3xl text-white sm:text-4xl">Early Access to New Anti-Tarnish Drops</h3>
+          <p class="mt-1 text-xs text-ivory-200/70">Receive new launches, exclusive offers, and festive jewellery previews.</p>
         </div>
         <form method="POST" action="{{ route('newsletter') }}" class="flex w-full max-w-md flex-col gap-2 sm:flex-row">
           @csrf
-          <input type="email" name="email" required placeholder="Enter your email address" class="flex-1 rounded-full border border-gold-500/35 bg-obsidian-800 px-5 py-3 text-sm text-white focus:outline-none" />
-          <button class="rounded-full bg-gold-500 px-7 py-3 text-xs font-bold uppercase tracking-widest text-obsidian-950 hover:bg-gold-300">Subscribe</button>
+          <input type="email" name="email" required placeholder="Enter your email address" class="flex-1 rounded-full border border-gold-500/35 bg-obsidian-800 px-5 py-3 text-sm text-white placeholder:text-ivory-200/45 focus:border-gold-400 focus:outline-none" />
+          <button class="rounded-full bg-gold-500 px-7 py-3 text-[11px] font-bold uppercase tracking-[0.16em] text-obsidian-950 transition hover:bg-gold-300">Subscribe</button>
         </form>
       </div>
     </div>
 
     <div class="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4 lg:px-6">
       <div>
-        <img src="/brand/meraqi-logo-dark.png" alt="MIRAKI JEWELS" class="h-16 w-auto object-contain" />
-        <p class="mt-3 text-sm text-ivory-200/75">Modern anti-tarnish, skin-safe jewellery designed for effortless everyday and festive elegance.</p>
+        <img src="/brand/meraqi-logo-dark.png" alt="MIRAKI JEWELS" class="h-14 w-auto object-contain" />
+        <p class="mt-4 text-xs leading-relaxed text-ivory-200/75">Modern anti-tarnish, skin-safe jewellery designed for effortless everyday and festive elegance. Crafted for lasting shine and comfortable all-day wear.</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <span class="inline-flex items-center gap-1 rounded-full border border-gold-500/35 bg-obsidian-800/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gold-200">💧 Anti-Tarnish</span>
+          <span class="inline-flex items-center gap-1 rounded-full border border-gold-500/35 bg-obsidian-800/80 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gold-200">🛡 Skin Safe</span>
+        </div>
       </div>
       <div>
         <h4 class="font-serif text-xl text-gold-300">Collections</h4>
-        <ul class="mt-3 space-y-2 text-sm text-ivory-200/80">
+        <ul class="mt-3 space-y-2 text-xs text-ivory-200/80">
+          <li><a href="{{ route('shop') }}" class="hover:text-gold-300">Shop All Jewellery</a></li>
           @foreach($navCats as $cat)
             <li><a href="{{ route('shop.category', $cat->slug) }}" class="hover:text-gold-300">{{ $cat->name }}</a></li>
           @endforeach
@@ -214,10 +273,10 @@
       </div>
       <div>
         <h4 class="font-serif text-xl text-gold-300">Customer Care</h4>
-        <ul class="mt-3 space-y-2 text-sm text-ivory-200/80">
+        <ul class="mt-3 space-y-2 text-xs text-ivory-200/80">
           <li><a href="{{ route('about') }}" class="hover:text-gold-300">Our Story</a></li>
           <li><a href="{{ route('track.order') }}" class="hover:text-gold-300">Track Your Order</a></li>
-          <li><a href="{{ route('contact') }}" class="hover:text-gold-300">Contact Support</a></li>
+          <li><a href="{{ route('contact') }}" class="hover:text-gold-300">Contact Concierge</a></li>
           <li><a href="{{ route('policy', 'shipping') }}" class="hover:text-gold-300">Shipping Policy</a></li>
           <li><a href="{{ route('policy', 'returns') }}" class="hover:text-gold-300">Exchange &amp; Return Policy</a></li>
           <li><a href="{{ route('policy', 'privacy') }}" class="hover:text-gold-300">Privacy Policy</a></li>
@@ -226,20 +285,32 @@
       </div>
       <div>
         <h4 class="font-serif text-xl text-gold-300">Customer Support</h4>
-        <ul class="mt-3 space-y-2.5 text-sm text-ivory-200/80">
-          <li>Online store only</li>
-          <li><a href="tel:{{ preg_replace('/\s/', '', $storeProfile['phone'] ?? '+918169426418') }}" class="hover:text-gold-300">{{ $storeProfile['phone'] ?? '+91 8169426418' }}</a></li>
-          <li><a href="mailto:{{ $storeProfile['email'] ?? 'mirakijewels.india@gmail.com' }}" class="hover:text-gold-300 break-all">{{ $storeProfile['email'] ?? 'mirakijewels.india@gmail.com' }}</a></li>
-          <li class="flex flex-wrap gap-2 pt-2 text-xs">
-            <a href="{{ $waHref }}" target="_blank" class="rounded-full border border-emerald-500/40 px-3 py-1 text-emerald-300 hover:bg-emerald-600 hover:text-white">WhatsApp</a>
+        <ul class="mt-3 space-y-2.5 text-xs text-ivory-200/80">
+          <li class="flex items-center gap-2"><span class="text-gold-400">📍</span><span>Online store only</span></li>
+          <li class="flex items-center gap-2"><span class="text-gold-400">📞</span><a href="tel:{{ preg_replace('/\s/', '', $storeProfile['phone'] ?? '+918169426418') }}" class="hover:text-gold-300">{{ $storeProfile['phone'] ?? '+91 8169426418' }}</a></li>
+          <li class="flex items-center gap-2"><span class="text-gold-400">✉️</span><a href="mailto:{{ $storeProfile['email'] ?? 'mirakijewels.india@gmail.com' }}" class="hover:text-gold-300 break-all">{{ $storeProfile['email'] ?? 'mirakijewels.india@gmail.com' }}</a></li>
+          <li class="flex flex-wrap gap-2 pt-2 text-[11px]">
+            <a href="{{ $waHref }}" target="_blank" class="rounded-full border border-emerald-500/45 px-3.5 py-1 text-emerald-300 transition hover:bg-emerald-600 hover:text-white">WhatsApp</a>
             @if(!empty($socialLinks['instagram']))
-              <a href="{{ $socialLinks['instagram'] }}" target="_blank" class="rounded-full border border-pink-400/40 px-3 py-1 text-pink-300 hover:bg-pink-600 hover:text-white">Instagram</a>
+              <a href="{{ $socialLinks['instagram'] }}" target="_blank" class="rounded-full border border-pink-400/45 px-3.5 py-1 text-pink-300 transition hover:bg-pink-600 hover:text-white">Instagram</a>
+            @endif
+            @if(!empty($socialLinks['facebook']))
+              <a href="{{ $socialLinks['facebook'] }}" target="_blank" class="rounded-full border border-blue-400/45 px-3.5 py-1 text-blue-300 transition hover:bg-blue-600 hover:text-white">Facebook</a>
+            @endif
+            @if(!empty($socialLinks['youtube']))
+              <a href="{{ $socialLinks['youtube'] }}" target="_blank" class="rounded-full border border-red-400/45 px-3.5 py-1 text-red-300 transition hover:bg-red-600 hover:text-white">YouTube</a>
+            @endif
+            @if(!empty($socialLinks['pinterest']))
+              <a href="{{ $socialLinks['pinterest'] }}" target="_blank" class="rounded-full border border-rose-400/45 px-3.5 py-1 text-rose-300 transition hover:bg-rose-600 hover:text-white">Pinterest</a>
+            @endif
+            @if(!empty($socialLinks['twitter']))
+              <a href="{{ $socialLinks['twitter'] }}" target="_blank" class="rounded-full border border-ivory-200/35 px-3.5 py-1 text-ivory-200 transition hover:bg-white hover:text-obsidian-950">X</a>
             @endif
           </li>
         </ul>
       </div>
     </div>
-    <div class="border-t border-white/10 py-4 text-center text-xs text-ivory-200/60">
+    <div class="border-t border-white/10 py-4 text-center text-[11px] text-ivory-200/60">
       © {{ date('Y') }} {{ $storeProfile['storeName'] ?? 'MIRAKI JEWELS' }}. All rights reserved.
     </div>
   </footer>

@@ -48,18 +48,26 @@
       @php
         $navItems = [
           ['route' => 'admin.dashboard', 'label' => 'Dashboard', 'icon' => '📊', 'badge' => null],
+          ['route' => 'admin.accounting', 'label' => 'Accounting & CA Pack', 'icon' => '🧾', 'badge' => 'ca'],
+          ['route' => 'admin.labels', 'label' => 'Barcode & QR Print', 'icon' => '🏷️', 'badge' => null],
+          ['route' => 'admin.scanner', 'label' => 'Gun Scanner Stock', 'icon' => '🔫', 'badge' => null],
           ['route' => 'admin.categories', 'label' => 'Categories & Order', 'icon' => '🗂️', 'badge' => null],
-          ['route' => 'admin.products', 'label' => 'Products & Mixing', 'icon' => '💍', 'badge' => null],
-          ['route' => 'admin.import', 'label' => 'Bulk Excel & Images', 'icon' => '📥', 'badge' => null],
-          ['route' => 'admin.banners', 'label' => 'Hero Banners', 'icon' => '🖼️', 'badge' => null],
-          ['route' => 'admin.orders', 'label' => 'Orders & Delhivery', 'icon' => '📦', 'badge' => 'orders'],
+          ['route' => 'admin.products', 'label' => 'Products & Specs', 'icon' => '💍', 'badge' => null],
+          ['route' => 'admin.import', 'label' => 'Bulk Excel Import', 'icon' => '📥', 'badge' => null],
+          ['route' => 'admin.banners', 'label' => 'Hero Slider Banners', 'icon' => '🖼️', 'badge' => null],
+          ['route' => 'admin.storefront.labels', 'label' => 'Storefront & Labels', 'icon' => '✨', 'badge' => 'ui'],
+          ['route' => 'admin.promotions', 'label' => 'B1GX & Coupons', 'icon' => '🎁', 'badge' => null],
+          ['route' => 'admin.payments', 'label' => 'Payment Gateways', 'icon' => '💳', 'badge' => null],
+          ['route' => 'admin.messaging', 'label' => 'Email/SMS/WhatsApp', 'icon' => '💬', 'badge' => null],
           ['route' => 'admin.enquiries', 'label' => 'Enquiries Log', 'icon' => '✉️', 'badge' => 'enquiries'],
+          ['route' => 'admin.reviews', 'label' => 'Reviews Manager', 'icon' => '⭐', 'badge' => null],
           ['route' => 'admin.returns', 'label' => 'Returns & Exchange', 'icon' => '🔄', 'badge' => 'returns'],
-          ['route' => 'admin.reviews', 'label' => 'Customer Reviews', 'icon' => '⭐', 'badge' => null],
-          ['route' => 'admin.promotions', 'label' => 'Coupons & B1GX', 'icon' => '🎟️', 'badge' => null],
-          ['route' => 'admin.scanner', 'label' => 'Barcode Gun Stock', 'icon' => '🔫', 'badge' => null],
+          ['route' => 'admin.analytics', 'label' => 'Deep Analytics', 'icon' => '📈', 'badge' => null],
+          ['route' => 'admin.inventory', 'label' => 'Inventory Ledger', 'icon' => '🗃️', 'badge' => null],
+          ['route' => 'admin.orders', 'label' => 'Orders & Invoices', 'icon' => '📦', 'badge' => 'orders'],
           ['route' => 'admin.customers', 'label' => 'Customers', 'icon' => '👥', 'badge' => null],
-          ['route' => 'admin.settings', 'label' => 'Settings & Invoice', 'icon' => '⚙️', 'badge' => null],
+          ['route' => 'admin.reports', 'label' => 'GST & Sales Reports', 'icon' => '📊', 'badge' => null],
+          ['route' => 'admin.settings', 'label' => 'Settings', 'icon' => '⚙️', 'badge' => null],
         ];
       @endphp
 
@@ -77,6 +85,10 @@
               <span x-show="counts.enquiries > 0" x-text="counts.enquiries" class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white animate-pulse"></span>
             @elseif($item['badge'] === 'returns')
               <span x-show="counts.returns > 0" x-text="counts.returns" class="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white animate-pulse"></span>
+            @elseif($item['badge'] === 'ui')
+              <span class="rounded-full bg-obsidian-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-gold-300">UI</span>
+            @elseif($item['badge'] === 'ca')
+              <span class="rounded-full bg-obsidian-700 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-300">CA</span>
             @endif
           </a>
         @endforeach

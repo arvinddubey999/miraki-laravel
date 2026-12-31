@@ -11,6 +11,14 @@
     <a href="{{ route('shop') }}" class="text-xs font-semibold text-gold-700 underline hover:text-obsidian-900">Continue Shopping →</a>
   </div>
 
+  @php $prepaidGift = \App\Services\StorefrontConfig::prepaidGift(); @endphp
+  @if(!empty($prepaidGift['active']))
+    <div class="mb-5 rounded-xl bg-rose-600 px-5 py-3 text-center text-white shadow-sm">
+      <p class="text-xs font-extrabold uppercase tracking-wide">🎁 {{ $prepaidGift['bannerText'] }}</p>
+      <p class="text-[11px] text-white/90">{{ $prepaidGift['giftName'] }} (Worth ₹{{ $prepaidGift['giftWorth'] }})@if(($prepaidGift['extraDiscount'] ?? 0) > 0) + ₹{{ $prepaidGift['extraDiscount'] }} Extra Off on Prepaid Orders @endif</p>
+    </div>
+  @endif
+
   @if($activeOffers->count())
     <div class="mb-6 flex flex-wrap gap-2">
       @foreach($activeOffers as $offer)

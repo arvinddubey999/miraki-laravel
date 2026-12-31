@@ -1,32 +1,58 @@
 @extends('layouts.admin')
-@section('title', 'Hero Banners')
-@section('heading', 'Hero Slider Banners')
+@section('title', 'Dynamic Hero Slider & Top Offer Text')
+@section('heading', 'Dynamic Hero Slider & Top Offer Text')
 
 @section('content')
-<div class="grid gap-6 lg:grid-cols-3" x-data="bannerManager()">
-  {{-- Add New Banner Form --}}
-  <div class="rounded-2xl border border-gold-200 bg-white p-5 shadow-sm h-fit">
-    <h2 class="font-serif text-2xl font-bold mb-3">Add Hero Banner</h2>
+<div class="space-y-6" x-data="bannerManager()">
+  <p class="-mt-3 text-xs text-obsidian-700/70">Change top header announcement slider text and homepage hero images dynamically.</p>
+
+  {{-- Top Header Announcement Text Slider (SS 10) --}}
+  <div class="rounded-2xl border border-gold-200 bg-white p-6 shadow-sm space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="font-serif text-2xl font-bold text-obsidian-900">📣 Top Header Announcement Text Slider</h2>
+        <p class="text-xs text-obsidian-700/70">These offer messages rotate automatically in the black top bar of the customer website (users can also switch manually with &lt; and &gt; arrows).</p>
+      </div>
+      <button type="button" @click="lines.push('')" class="rounded-full border border-gold-400 px-4 py-1.5 text-xs font-bold hover:bg-gold-50">+ Add Line</button>
+    </div>
+
+    <form method="POST" action="{{ route('admin.banners.announcements') }}" class="space-y-3">
+      @csrf
+      <template x-for="(line, li) in lines" :key="li">
+        <div class="flex items-center gap-2">
+          <input type="text" name="lines[]" x-model="lines[li]" placeholder="e.g. Complimentary Insured Shipping Pan-India" class="flex-1 rounded-xl border border-gold-200 px-4 py-2.5 text-xs" />
+          <button type="button" @click="lines.splice(li, 1)" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50" title="Remove">🗑</button>
+        </div>
+      </template>
+      <button class="rounded-full bg-gold-600 px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-gold-700">Save Top Header Text Slider</button>
+    </form>
+  </div>
+
+  {{-- Add Hero Slider Image Form (SS 10) --}}
+  <div class="rounded-2xl border border-gold-200 bg-white p-6 shadow-sm">
+    <h2 class="font-serif text-2xl font-bold text-obsidian-900 mb-4">Add Hero Slider Image</h2>
     <form method="POST" action="{{ route('admin.banners.store') }}" enctype="multipart/form-data" class="space-y-3">
       @csrf
-      <div><label class="mb-1 block text-xs font-semibold">Badge Text</label><input type="text" name="badge_text" placeholder="NEW ARRIVALS" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs" /></div>
-      <div><label class="mb-1 block text-xs font-semibold">Heading *</label><input type="text" name="title" required placeholder="Anti-Tarnish Everyday Luxury" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs" /></div>
-      <div><label class="mb-1 block text-xs font-semibold">Subtitle</label><textarea name="subtitle" rows="2" placeholder="Waterproof, skin-safe 18K gold-plated pieces." class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs"></textarea></div>
-      <div class="grid grid-cols-2 gap-2">
-        <div><label class="mb-1 block text-xs font-semibold">Button Label</label><input type="text" name="cta_label" value="Shop Now" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs" /></div>
-        <div><label class="mb-1 block text-xs font-semibold">Button Link</label><input type="text" name="cta_href" value="/shop" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs" /></div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div><label class="mb-1 block text-[11px] font-bold uppercase text-obsidian-700/75">Headline Title *</label><input type="text" name="title" required placeholder="e.g. Sacred Craft, Timeless Vows" class="w-full rounded-xl border border-gold-200 px-3.5 py-2 text-xs" /></div>
+        <div><label class="mb-1 block text-[11px] font-bold uppercase text-obsidian-700/75">Top Badge Text</label><input type="text" name="badge_text" value="SIGNATURE MANGALSUTRA EDIT" class="w-full rounded-xl border border-gold-200 px-3.5 py-2 text-xs" /></div>
+        <div class="sm:col-span-2"><label class="mb-1 block text-[11px] font-bold uppercase text-obsidian-700/75">Subtitle</label><input type="text" name="subtitle" placeholder="Short editorial line under headline" class="w-full rounded-xl border border-gold-200 px-3.5 py-2 text-xs" /></div>
+        <div><label class="mb-1 block text-[11px] font-bold uppercase text-obsidian-700/75">Button Label</label><input type="text" name="cta_label" value="Explore Collection" class="w-full rounded-xl border border-gold-200 px-3.5 py-2 text-xs" /></div>
+        <div><label class="mb-1 block text-[11px] font-bold uppercase text-obsidian-700/75">Button Target Link</label><input type="text" name="cta_href" value="/shop/mangalsutra" class="w-full rounded-xl border border-gold-200 px-3.5 py-2 text-xs" /></div>
       </div>
-      <div class="grid grid-cols-2 gap-2 items-center">
-        <div><label class="mb-1 block text-xs font-semibold">Sort Order</label><input type="number" name="sort_order" value="{{ $banners->count() + 1 }}" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-xs" /></div>
-        <label class="flex items-center gap-1.5 pt-4 text-xs font-semibold"><input type="checkbox" name="is_active" value="1" checked /> Active</label>
+      <div class="flex flex-wrap items-center gap-3">
+        <input type="text" name="image_url" placeholder="/images/hero-bridal-mangalsutra.jpg (or upload file →)" class="flex-1 min-w-[220px] rounded-xl border border-gold-200 px-3.5 py-2 text-xs" />
+        <label class="cursor-pointer rounded-xl border border-gold-400 bg-ivory-50 px-4 py-2 text-xs font-bold hover:bg-gold-100">
+          ↑ Upload Image
+          <input type="file" name="image" accept="image/*" class="hidden" />
+        </label>
       </div>
-      <div><label class="mb-1 block text-xs font-semibold">Banner Image *</label><input type="file" name="image" required accept="image/*" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" /></div>
-      <button class="w-full rounded-full bg-obsidian-900 py-2.5 text-xs font-bold uppercase tracking-widest text-gold-200 hover:bg-gold-600 hover:text-white">Publish Banner</button>
+      <button class="w-full rounded-full bg-obsidian-950 py-3 text-xs font-bold uppercase tracking-widest text-gold-200 hover:bg-gold-600 hover:text-white">+ Save Banner to Homepage Slider</button>
     </form>
   </div>
 
   {{-- Existing Banners Grid --}}
-  <div class="lg:col-span-2 grid gap-4 sm:grid-cols-2 h-fit">
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
     @foreach($banners as $b)
       <div class="overflow-hidden rounded-2xl border {{ $b->is_active ? 'border-gold-200' : 'border-ivory-300 opacity-70' }} bg-white shadow-sm">
         <div class="relative h-40 overflow-hidden bg-obsidian-950">
@@ -70,7 +96,6 @@
         <h2 class="font-serif text-3xl font-bold">Edit Hero Banner</h2>
         <button @click="modalOpen = false" class="text-xl">✕</button>
       </div>
-
       <form :action="'/admin/banners/' + form.id" method="POST" enctype="multipart/form-data" class="space-y-3">
         @csrf
         <img :src="form.image_url" class="h-32 w-full rounded-xl object-cover border border-gold-200" />
@@ -98,6 +123,7 @@
 <script>
 function bannerManager() {
   return {
+    lines: @js(array_values($announcements)),
     modalOpen: false,
     form: { id: null, badge_text: '', title: '', subtitle: '', cta_label: 'Shop Now', cta_href: '/shop', sort_order: 1, is_active: true, image_url: '' },
     openEdit(b) {

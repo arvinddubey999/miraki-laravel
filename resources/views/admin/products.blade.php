@@ -80,12 +80,27 @@
             <td class="px-3 py-2.5"><span class="rounded-full px-2 py-0.5 text-[10px] font-bold {{ $p->is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $p->is_active ? 'Live' : 'Draft' }}</span></td>
             <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1">
               <button type="button" @click="openEdit(@js([
-                'id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'sr_no' => $p->sr_no,
-                'category_id' => $p->category_id, 'selling_price' => $p->selling_price, 'mrp' => $p->mrp,
-                'stock_qty' => $p->stock_qty, 'purity' => $p->purity, 'material_text' => $p->material_text,
-                'tags' => is_array($p->tags) ? implode(', ', $p->tags) : '', 'short_desc' => $p->short_desc,
-                'is_active' => $p->is_active, 'is_best_seller' => $p->is_best_seller, 'is_new_arrival' => $p->is_new_arrival,
-                'images' => $p->images->map(fn($im) => ['id' => $im->id, 'url' => $im->url])->values(),
+                'id' => $p->id,
+                'name' => $p->name,
+                'sku' => $p->sku,
+                'sr_no' => $p->sr_no ?? '',
+                'category_id' => $p->category_id,
+                'metal_type' => $p->metal_type ?: 'GOLD',
+                'material_text' => $p->material_text ?? '',
+                'purity' => $p->purity ?: 'K18',
+                'selling_price' => (float) $p->selling_price,
+                'mrp' => (float) $p->mrp,
+                'stock_qty' => (int) $p->stock_qty,
+                'gst_percent' => (float) ($p->gst_percent ?: 3),
+                'tags' => is_array($p->tags) ? implode(', ', $p->tags) : '',
+                'short_desc' => $p->short_desc ?? '',
+                'description' => $p->description ?? '',
+                'video_url' => $p->video_url ?? '',
+                'is_active' => (bool) $p->is_active,
+                'is_featured' => (bool) $p->is_featured,
+                'is_best_seller' => (bool) $p->is_best_seller,
+                'is_new_arrival' => (bool) $p->is_new_arrival,
+                'images' => $p->images->sortBy('sort_order')->map(fn($im) => ['id' => $im->id, 'url' => $im->url])->values(),
               ]))" class="rounded-full border border-gold-400 px-3 py-1 text-[10px] font-bold hover:bg-gold-50">Edit</button>
               <form method="POST" action="{{ route('admin.products.delete', $p) }}" class="inline" onsubmit="return confirm('Delete product & clean server images?')">
                 @csrf @method('DELETE')
@@ -100,113 +115,178 @@
     </table>
   </div>
 
-  {{-- Add / Edit Modal --}}
+  {{-- Add / Edit Product Modal (SS 4 & SS 5) --}}
   <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-    <div @click.outside="modalOpen = false" class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
-      <div class="flex items-center justify-between border-b border-ivory-200 pb-3 mb-4">
-        <h2 class="font-serif text-3xl font-bold" x-text="form.id ? 'Edit Product' : 'Add Product'"></h2>
-        <button @click="modalOpen = false" class="text-xl">✕</button>
+    <div @click.outside="modalOpen = false" class="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white p-6 sm:p-7 shadow-2xl">
+      <div class="flex items-start justify-between border-b border-ivory-200 pb-4 mb-5">
+        <div>
+          <h2 class="font-serif text-3xl font-bold text-obsidian-900" x-text="form.id ? 'Edit Product' : 'Add Product'"></h2>
+          <p class="text-xs text-obsidian-700/65 mt-0.5">Set selling price, MRP, material, highlight tags &amp; upload multiple product photos.</p>
+        </div>
+        <button @click="modalOpen = false" class="rounded-full p-1.5 text-lg hover:bg-ivory-100">✕</button>
       </div>
 
       <form :action="form.id ? '/admin/products/' + form.id : '/admin/products'" method="POST" enctype="multipart/form-data" class="space-y-4">
         @csrf
-        <div class="grid gap-3 sm:grid-cols-2">
+
+        <div class="grid gap-3.5 sm:grid-cols-3">
           <div class="sm:col-span-2">
-            <label class="mb-1 block text-xs font-semibold">Product Name *</label>
-            <input type="text" name="name" x-model="form.name" required class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Product Name *</label>
+            <input type="text" name="name" x-model="form.name" required class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs focus:border-gold-500 focus:outline-none" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold">SKU</label>
-            <input type="text" name="sku" x-model="form.sku" placeholder="MJ-SS-RG-5001" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">SKU <span class="font-normal normal-case">(Auto if blank)</span></label>
+            <input type="text" name="sku" x-model="form.sku" placeholder="MJ-MGS-22K-1001" class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div class="grid gap-3.5 sm:grid-cols-2">
+          <div>
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Sr. No.</label>
+            <input type="text" name="sr_no" x-model="form.sr_no" placeholder="Sr. No." class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold">Sr. No.</label>
-            <input type="text" name="sr_no" x-model="form.sr_no" placeholder="Sr. No." class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-semibold">Category *</label>
-            <select name="category_id" x-model="form.category_id" required class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm bg-white">
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Category *</label>
+            <select name="category_id" x-model="form.category_id" required class="w-full rounded-xl border border-gold-200 bg-white px-3.5 py-2.5 text-xs">
               @foreach($categories as $cat)
                 <option value="{{ $cat->id }}">{{ $cat->name }}</option>
               @endforeach
             </select>
           </div>
+
           <div>
-            <label class="mb-1 block text-xs font-semibold">Stock Qty</label>
-            <input type="number" name="stock_qty" x-model="form.stock_qty" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-semibold">Selling Price (₹) *</label>
-            <input type="number" step="0.01" name="selling_price" x-model="form.selling_price" required class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-semibold">MRP (₹)</label>
-            <input type="number" step="0.01" name="mrp" x-model="form.mrp" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="mb-1 block text-xs font-semibold">Purity</label>
-            <input type="text" name="purity" x-model="form.purity" placeholder="K18 / 925" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Base Metal Category</label>
+            <select name="metal_type" x-model="form.metal_type" class="w-full rounded-xl border border-gold-200 bg-white px-3.5 py-2.5 text-xs">
+              <option value="GOLD">Gold / Gold Plated</option>
+              <option value="SILVER">Silver / Silver Plated</option>
+              <option value="STAINLESS_STEEL">Stainless Steel (Anti-Tarnish)</option>
+              <option value="ROSE_GOLD">Rose Gold</option>
+              <option value="DIAMOND">Diamond / American Diamond</option>
+              <option value="BRASS">Brass / Alloy</option>
+            </select>
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold">Material Text</label>
-            <input type="text" name="material_text" x-model="form.material_text" placeholder="18K Gold Plated Brass" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Material / Finish <span class="font-normal normal-case">(Shown in About The Product)</span></label>
+            <input type="text" name="material_text" x-model="form.material_text" placeholder="e.g. Anti-Tarnish Stainless Steel, 18K Gold Plated" class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
           </div>
-          <div class="sm:col-span-2">
-            <label class="mb-1 block text-xs font-semibold">Tags (comma separated)</label>
-            <input type="text" name="tags" x-model="form.tags" placeholder="Anti-Tarnish, Waterproof, Daily Wear" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm" />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="mb-1 block text-xs font-semibold">Short Description</label>
-            <textarea name="short_desc" x-model="form.short_desc" rows="2" class="w-full rounded-xl border border-gold-300 px-3 py-2 text-sm"></textarea>
+
+          <div>
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Purity / Tone</label>
+            <select name="purity" x-model="form.purity" class="w-full rounded-xl border border-gold-200 bg-white px-3.5 py-2.5 text-xs">
+              <option value="K22">22K Gold Tone</option>
+              <option value="K18">18K Gold Tone</option>
+              <option value="K14">14K Gold Tone</option>
+              <option value="ROSE_GOLD">Rose Gold Tone</option>
+              <option value="RHODIUM">Rhodium Silver</option>
+              <option value="925">Sterling Silver 925</option>
+            </select>
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold">Upload Images (multiple allowed)</label>
-            <input type="file" x-ref="imgInput" name="images[]" multiple accept="image/*" @change="onNewImages($event)" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Selling Price (₹) * <span class="font-normal normal-case">(Customer pays this)</span></label>
+            <input type="number" step="0.01" name="selling_price" x-model="form.selling_price" required class="w-full rounded-xl border border-gold-300 bg-gold-50/40 px-3.5 py-2.5 text-xs font-bold" />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">MRP (₹) <span class="font-normal normal-case">(Strikethrough price)</span></label>
+            <input type="number" step="0.01" name="mrp" x-model="form.mrp" class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
           </div>
           <div>
-            <label class="mb-1 block text-xs font-semibold">Upload Product Video (MP4/WebM)</label>
-            <input type="file" name="video" accept="video/mp4,video/webm,video/quicktime" class="w-full rounded-xl border border-gold-300 px-3 py-1.5 text-xs" />
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Stock Quantity <span class="font-normal normal-case">(Units available)</span></label>
+            <input type="number" name="stock_qty" x-model="form.stock_qty" class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
+          </div>
+
+          <div>
+            <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">GST (%)</label>
+            <input type="number" step="0.01" name="gst_percent" x-model="form.gst_percent" class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
           </div>
         </div>
 
-        <template x-if="newPreviews.length">
-          <div>
-            <p class="mb-1.5 text-xs font-semibold text-emerald-700">New Images Selected (Preview — <span x-text="newPreviews.length"></span>)</p>
-            <div class="flex flex-wrap gap-2">
-              <template x-for="(np, idx) in newPreviews" :key="np.url">
-                <div class="relative h-16 w-14 overflow-hidden rounded-lg border-2 border-emerald-400">
-                  <img :src="np.url" class="h-full w-full object-cover" />
-                  <button type="button" @click="removeNewPreview(idx)" class="absolute right-0.5 top-0.5 rounded-full bg-rose-700 px-1 text-[9px] text-white">✕</button>
+        {{-- Highlight Tags (SS 4 & SS 5) --}}
+        <div class="rounded-2xl border border-gold-200 bg-ivory-50/60 p-4 space-y-2.5">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-obsidian-800">Highlight Tags (Product Details Page Pills) <span class="font-normal normal-case text-obsidian-700/60">(Comma-separated)</span></label>
+          <input type="text" name="tags" x-model="form.tags" placeholder="Anti-Tarnish, Skin Safe Jewellery, 18K Gold Tone Plated" class="w-full rounded-xl border border-gold-200 bg-white px-3.5 py-2 text-xs" />
+          <div class="flex flex-wrap gap-1.5">
+            <template x-for="chip in quickTags" :key="chip">
+              <button type="button" @click="addTag(chip)" class="rounded-full border border-gold-300 bg-white px-2.5 py-1 text-[10px] font-semibold text-obsidian-800 hover:bg-gold-100" x-text="'+ ' + chip"></button>
+            </template>
+          </div>
+        </div>
+
+        <div>
+          <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Short Description</label>
+          <input type="text" name="short_desc" x-model="form.short_desc" placeholder="Concise summary for cards & search..." class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs" />
+        </div>
+        <div>
+          <label class="mb-1 block text-[10px] font-bold uppercase tracking-wider text-obsidian-700/80">Full Description</label>
+          <textarea name="description" x-model="form.description" rows="3" placeholder="Detailed product story, styling notes & finish details..." class="w-full rounded-xl border border-gold-200 px-3.5 py-2.5 text-xs"></textarea>
+        </div>
+
+        {{-- Checkboxes (SS 5) --}}
+        <div class="flex flex-wrap gap-5 text-xs font-semibold pt-1">
+          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_active" value="1" x-model="form.is_active" class="accent-gold-600" /> Active (Visible on Website)</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_featured" value="1" x-model="form.is_featured" class="accent-gold-600" /> Featured Product</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_best_seller" value="1" x-model="form.is_best_seller" class="accent-gold-600" /> Best Seller</label>
+          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_new_arrival" value="1" x-model="form.is_new_arrival" class="accent-gold-600" /> New Arrival</label>
+        </div>
+
+        {{-- Product Images Card (SS 5) --}}
+        <div class="rounded-2xl border border-gold-200 bg-ivory-50/40 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-serif font-bold text-obsidian-900">🖼 Product Images (<span x-text="(form.images ? form.images.length : 0) + newPreviews.length"></span>)</p>
+            <label class="cursor-pointer rounded-full bg-obsidian-950 px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white hover:bg-gold-600">
+              ↑ Upload Multiple Files
+              <input type="file" x-ref="imgInput" name="images[]" multiple accept="image/*" @change="onNewImages($event)" class="hidden" />
+            </label>
+          </div>
+
+          <div class="flex gap-2">
+            <input type="text" x-model="imageUrlDraft" placeholder="Or paste image URL (https://... or /images/...)" class="flex-1 rounded-xl border border-gold-200 bg-white px-3.5 py-2 text-xs" />
+            <button type="button" @click="addImageByUrl()" class="rounded-xl bg-gold-600 px-4 py-2 text-xs font-bold text-white hover:bg-gold-700">Add URL</button>
+          </div>
+          <p class="text-[10px] text-obsidian-700/60">Click ← / → arrows to reorder (Position #1 is the Main image shown first).</p>
+
+          <div class="flex flex-wrap gap-2.5">
+            <template x-for="(im, idx) in form.images" :key="im.id">
+              <div class="overflow-hidden rounded-xl border border-gold-300 bg-white shadow-sm w-[76px]">
+                <div class="relative h-[74px] w-full bg-ivory-100">
+                  <img :src="im.url" class="h-full w-full object-cover" />
+                  <span x-show="idx === 0" class="absolute left-1 top-1 rounded bg-obsidian-950/80 px-1 py-0.5 text-[8px] font-bold text-gold-300">★ #1</span>
+                  <button type="button" @click="deleteImg(im.id)" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-bold text-white">✕</button>
                 </div>
-              </template>
-            </div>
-          </div>
-        </template>
-
-        <div class="flex flex-wrap gap-4 text-xs font-semibold">
-          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_active" value="1" x-model="form.is_active" /> Live on Storefront</label>
-          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_best_seller" value="1" x-model="form.is_best_seller" /> Best Seller</label>
-          <label class="flex items-center gap-1.5"><input type="checkbox" name="is_new_arrival" value="1" x-model="form.is_new_arrival" /> New Arrival</label>
-        </div>
-
-        <template x-if="form.images && form.images.length">
-          <div>
-            <p class="mb-1.5 text-xs font-semibold">Current Images <span class="font-normal text-obsidian-700/60">(Click × to remove instantly)</span></p>
-            <div class="flex flex-wrap gap-2">
-              <template x-for="im in form.images" :key="im.id">
-                <div class="relative h-16 w-14 overflow-hidden rounded-lg border border-gold-300 bg-ivory-100">
-                  <img :src="im.url" onerror="this.onerror=null;this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2296%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23f7f3ec%22/><text x=%2250%25%22 y=%2252%25%22 font-size=%2210%22 text-anchor=%22middle%22 fill=%22%239a8a70%22>404</text></svg>';" class="h-full w-full object-cover" />
-                  <button type="button" @click="deleteImg(im.id)" class="absolute right-0.5 top-0.5 rounded-full bg-rose-700 px-1 text-[9px] text-white hover:bg-rose-800">✕</button>
+                <div class="flex items-center justify-between px-1.5 py-0.5 text-[10px] text-obsidian-700">
+                  <button type="button" @click="moveImg(idx, -1)" :disabled="idx === 0" class="disabled:opacity-25 hover:text-gold-700">←</button>
+                  <span class="text-[9px] font-bold" x-text="'#' + (idx + 1)"></span>
+                  <button type="button" @click="moveImg(idx, 1)" :disabled="idx === form.images.length - 1" class="disabled:opacity-25 hover:text-gold-700">→</button>
                 </div>
-              </template>
-            </div>
-          </div>
-        </template>
+              </div>
+            </template>
 
-        <div class="flex justify-end gap-2 border-t border-ivory-200 pt-3">
-          <button type="button" @click="modalOpen = false" class="rounded-full border border-gold-300 px-5 py-2 text-xs font-bold">Cancel</button>
-          <button class="rounded-full bg-obsidian-900 px-7 py-2 text-xs font-bold uppercase tracking-widest text-gold-200 hover:bg-gold-600 hover:text-white">Save Product</button>
+            <template x-for="(np, idx) in newPreviews" :key="np.url">
+              <div class="relative h-[74px] w-[74px] overflow-hidden rounded-xl border-2 border-emerald-400">
+                <img :src="np.url" class="h-full w-full object-cover" />
+                <span class="absolute left-1 top-1 rounded bg-emerald-600 px-1 text-[8px] font-bold text-white">NEW</span>
+                <button type="button" @click="removeNewPreview(idx)" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-700 text-[9px] text-white">✕</button>
+              </div>
+            </template>
+          </div>
+          <template x-for="u in pendingUrls" :key="u">
+            <input type="hidden" name="image_urls[]" :value="u" />
+          </template>
         </div>
+
+        {{-- Product Video Card (SS 5) --}}
+        <div class="rounded-2xl border border-gold-200 bg-ivory-50/40 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-sm font-serif font-bold text-obsidian-900">🎥 Product Video (Optional)</p>
+            <label class="cursor-pointer rounded-full border border-gold-300 bg-white px-3.5 py-1 text-[10px] font-bold hover:bg-gold-50">
+              ↑ Upload Video (.mp4 / .webm)
+              <input type="file" name="video" accept="video/mp4,video/webm,video/quicktime" class="hidden" />
+            </label>
+          </div>
+          <input type="text" name="video_url" x-model="form.video_url" placeholder="Or paste video URL (https://.../video.mp4)" class="w-full rounded-xl border border-gold-200 bg-white px-3.5 py-2 text-xs" />
+        </div>
+
+        <button class="w-full rounded-full bg-obsidian-950 py-3.5 text-xs font-bold uppercase tracking-widest text-gold-200 hover:bg-gold-600 hover:text-white" x-text="form.id ? 'Update Product' : 'Create Product'"></button>
       </form>
     </div>
   </div>
@@ -218,13 +298,24 @@ function productManager() {
     modalOpen: false,
     dragged: null,
     saved: false,
-    form: { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, selling_price: '', mrp: '', stock_qty: 10, purity: 'K18', material_text: '', tags: '', short_desc: '', is_active: true, is_best_seller: false, is_new_arrival: true, images: [] },
+    imageUrlDraft: '',
+    pendingUrls: [],
+    quickTags: ['Anti-Tarnish', 'Skin Safe Jewellery', '18K Gold Tone Plated', 'Waterproof', 'Lightweight', 'Daily Wear'],
+    form: { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, metal_type: 'GOLD', material_text: '', purity: 'K18', selling_price: '', mrp: '', stock_qty: 10, gst_percent: 3, tags: '', short_desc: '', description: '', video_url: '', is_active: true, is_featured: false, is_best_seller: false, is_new_arrival: true, images: [] },
     newFiles: [],
     newPreviews: [],
+    csrf() { return document.querySelector('meta[name=csrf-token]').content; },
+    addTag(tag) {
+      const current = (this.form.tags || '').split(',').map(t => t.trim()).filter(Boolean);
+      if (!current.includes(tag)) current.push(tag);
+      this.form.tags = current.join(', ');
+    },
     clearNewPreviews() {
       this.newPreviews.forEach(p => URL.revokeObjectURL(p.url));
       this.newPreviews = [];
       this.newFiles = [];
+      this.pendingUrls = [];
+      this.imageUrlDraft = '';
       if (this.$refs.imgInput) this.$refs.imgInput.value = '';
     },
     onNewImages(e) {
@@ -240,21 +331,54 @@ function productManager() {
       this.newFiles.forEach(f => dt.items.add(f));
       if (this.$refs.imgInput) this.$refs.imgInput.files = dt.files;
     },
+    async addImageByUrl() {
+      const url = (this.imageUrlDraft || '').trim();
+      if (!url) return;
+      if (this.form.id) {
+        const res = await fetch('/admin/products/' + this.form.id + '/add-image-url', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf() },
+          body: JSON.stringify({ url })
+        });
+        const json = await res.json();
+        if (json.ok && json.image) {
+          this.form.images.push(json.image);
+          this.imageUrlDraft = '';
+        }
+      } else {
+        this.pendingUrls.push(url);
+        this.imageUrlDraft = '';
+      }
+    },
+    async moveImg(idx, dir) {
+      const nextIdx = idx + dir;
+      if (nextIdx < 0 || nextIdx >= this.form.images.length) return;
+      const tmp = this.form.images[idx];
+      this.form.images[idx] = this.form.images[nextIdx];
+      this.form.images[nextIdx] = tmp;
+      if (this.form.id) {
+        await fetch('/admin/products/' + this.form.id + '/reorder-images', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.csrf() },
+          body: JSON.stringify({ orderedIds: this.form.images.map(i => i.id) })
+        });
+      }
+    },
     openNew() {
       this.clearNewPreviews();
-      this.form = { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, selling_price: '', mrp: '', stock_qty: 10, purity: 'K18', material_text: '', tags: '', short_desc: '', is_active: true, is_best_seller: false, is_new_arrival: true, images: [] };
+      this.form = { id: null, name: '', sku: '', sr_no: '', category_id: {{ $categories->first()?->id ?? 1 }}, metal_type: 'GOLD', material_text: '', purity: 'K18', selling_price: '', mrp: '', stock_qty: 10, gst_percent: 3, tags: '', short_desc: '', description: '', video_url: '', is_active: true, is_featured: false, is_best_seller: false, is_new_arrival: true, images: [] };
       this.modalOpen = true;
     },
     openEdit(p) {
       this.clearNewPreviews();
-      this.form = { ...p, is_active: !!p.is_active, is_best_seller: !!p.is_best_seller, is_new_arrival: !!p.is_new_arrival };
+      this.form = { ...p, is_active: !!p.is_active, is_featured: !!p.is_featured, is_best_seller: !!p.is_best_seller, is_new_arrival: !!p.is_new_arrival };
       this.modalOpen = true;
     },
     async deleteImg(id) {
       this.form.images = this.form.images.filter(i => i.id !== id);
       await fetch('/admin/product-images/' + id, {
         method: 'DELETE',
-        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }
+        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf() }
       });
     },
     dragStart(e) { this.dragged = e.currentTarget; },
@@ -268,7 +392,7 @@ function productManager() {
       const orderedIds = [...list.children].map(el => Number(el.dataset.id));
       await fetch('/admin/products/reorder', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': this.csrf() },
         body: JSON.stringify({ orderedIds })
       });
       this.saved = true;

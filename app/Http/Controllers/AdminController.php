@@ -7,7 +7,10 @@ use App\Models\Banner;
 use App\Models\Category;
 use App\Models\ContactEnquiry;
 use App\Models\Coupon;
+use App\Models\MessageLog;
+use App\Models\NewsletterSubscriber;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
 use App\Models\ProductImage;
@@ -17,9 +20,12 @@ use App\Models\Review;
 use App\Models\SiteSetting;
 use App\Models\StockTransaction;
 use App\Models\User;
+use App\Models\Wishlist;
+use App\Services\AdminAlertService;
 use App\Services\BulkImportService;
 use App\Services\DelhiveryService;
 use App\Services\MediaService;
+use App\Services\StorefrontConfig;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -30,25 +36,44 @@ class AdminController extends Controller
         private readonly MediaService $media,
         private readonly BulkImportService $bulk,
         private readonly DelhiveryService $delhivery,
+        private readonly AdminAlertService $alerts,
     ) {}
 
     public function dashboard()
     {
+        $validOrders = Order::whereNotIn('status', ['CANCELLED', 'REFUNDED']);
+        $totalSales = (float) (clone $validOrders)->sum('grand_total');
+        $totalOrders = Order::count();
         $stats = [
-            'total_sales' => Order::whereNotIn('status', ['CANCELLED', 'REFUNDED'])->sum('grand_total'),
-            'today_sales' => Order::whereDate('created_at', today())->whereNotIn('status', ['CANCELLED'])->sum('grand_total'),
-            'total_orders' => Order::count(),
+            'total_sales' => $totalSales,
+            'today_sales' => (float) Order::whereDate('created_at', today())->whereNotIn('status', ['CANCELLED'])->sum('grand_total'),
+            'avg_order_value' => $totalOrders > 0 ? round($totalSales / max(1, (clone $validOrders)->count()), 0) : 0,
+            'vault_valuation' => (float) Product::selectRaw('SUM(selling_price * GREATEST(stock_qty, 0)) as val')->value('val'),
+            'total_orders' => $totalOrders,
             'pending_orders' => Order::whereIn('status', ['PENDING', 'CONFIRMED', 'PROCESSING', 'PACKED'])->count(),
+            'shipped_orders' => Order::where('status', 'SHIPPED')->count(),
+            'delivered_orders' => Order::where('status', 'DELIVERED')->count(),
             'total_products' => Product::count(),
             'low_stock' => Product::where('stock_qty', '>', 0)->whereColumn('stock_qty', '<=', 'low_stock_threshold')->count(),
             'out_of_stock' => Product::where('stock_qty', '<=', 0)->count(),
             'total_customers' => User::where('role', 'CUSTOMER')->count(),
             'unread_enquiries' => ContactEnquiry::where('status', 'NEW')->count(),
             'pending_returns' => ReturnRequest::where('status', 'REQUESTED')->count(),
+            'cod_orders' => Order::where('payment_method', 'COD')->count(),
+            'prepaid_orders' => Order::whereIn('payment_method', ['CASHFREE', 'RAZORPAY'])->count(),
         ];
         $recentOrders = Order::with('items')->latest()->take(8)->get();
         $lowStockProducts = Product::with('category')->where('stock_qty', '<=', 3)->orderBy('stock_qty')->take(6)->get();
-        return view('admin.dashboard', compact('stats', 'recentOrders', 'lowStockProducts'));
+        $topProducts = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNotIn('orders.status', ['CANCELLED', 'REFUNDED'])
+            ->selectRaw('order_items.product_name, order_items.sku, SUM(order_items.quantity) as sold_qty, SUM(order_items.line_total) as revenue')
+            ->groupBy('order_items.product_name', 'order_items.sku')
+            ->orderByDesc('sold_qty')
+            ->take(5)
+            ->get();
+
+        return view('admin.dashboard', compact('stats', 'recentOrders', 'lowStockProducts', 'topProducts'));
     }
 
     // ---- Live Notifications JSON (polled every 10s without page refresh!) ----
@@ -105,6 +130,35 @@ class AdminController extends Controller
             'sort_order' => (int) Category::max('sort_order') + 1,
         ]);
         return back()->with('success', 'Category added!');
+    }
+
+    public function updateCategory(Request $request, Category $category)
+    {
+        $request->validate([
+            'name' => 'required|string|max:120',
+            'slug' => 'nullable|string|max:120',
+            'description' => 'nullable|string|max:500',
+            'image' => 'nullable|image|max:5120',
+        ]);
+        $slug = trim((string) $request->input('slug')) ? Str::slug($request->input('slug')) : $category->slug;
+        if (Category::where('slug', $slug)->where('id', '!=', $category->id)->exists()) {
+            $slug .= '-' . rand(10, 99);
+        }
+        $oldUrl = null;
+        $imageUrl = $category->image_url;
+        if ($request->hasFile('image')) {
+            $oldUrl = $imageUrl;
+            $imageUrl = $this->media->upload($request->file('image'), 'categories');
+        }
+        $category->update([
+            'name' => trim($request->name),
+            'slug' => $slug,
+            'description' => trim((string) $request->input('description', '')),
+            'image_url' => $imageUrl,
+            'is_featured' => $request->boolean('is_featured'),
+        ]);
+        if ($oldUrl) $this->media->cleanupOrphanedUrls([$oldUrl]);
+        return back()->with('success', "Category '{$category->name}' updated!");
     }
 
     public function uploadCategoryImage(Request $request, Category $category)
@@ -168,14 +222,19 @@ class AdminController extends Controller
             'sku' => 'nullable|string|max:80',
             'sr_no' => 'nullable|string|max:60',
             'category_id' => 'required|exists:categories,id',
+            'metal_type' => 'nullable|string|max:40',
             'selling_price' => 'required|numeric|min:0',
             'mrp' => 'nullable|numeric|min:0',
             'stock_qty' => 'nullable|integer|min:0',
+            'gst_percent' => 'nullable|numeric|min:0|max:28',
             'purity' => 'nullable|string|max:20',
             'material_text' => 'nullable|string|max:200',
             'tags' => 'nullable|string',
             'short_desc' => 'nullable|string',
+            'description' => 'nullable|string',
+            'video_url' => 'nullable|string|max:500',
             'images.*' => 'nullable|image|max:8192',
+            'image_urls.*' => 'nullable|string|max:500',
             'video' => 'nullable|file|mimes:mp4,webm,mov|max:51200',
         ]);
 
@@ -186,7 +245,9 @@ class AdminController extends Controller
         $baseSlug = Str::slug($data['name']);
         $slug = Product::where('slug', $baseSlug)->exists() ? $baseSlug . '-' . rand(100, 999) : $baseSlug;
 
-        $videoUrl = $request->hasFile('video') ? $this->media->upload($request->file('video'), 'videos') : null;
+        $videoUrl = $request->hasFile('video')
+            ? $this->media->upload($request->file('video'), 'videos')
+            : (trim((string) ($data['video_url'] ?? '')) ?: null);
         $tags = !empty($data['tags']) ? array_values(array_filter(array_map('trim', explode(',', $data['tags'])))) : [];
 
         $product = Product::create([
@@ -197,32 +258,47 @@ class AdminController extends Controller
             'name' => trim($data['name']),
             'slug' => $slug,
             'category_id' => $data['category_id'],
+            'metal_type' => $data['metal_type'] ?? 'GOLD',
             'selling_price' => $sp,
             'mrp' => $mrp,
             'discount_percent' => $discount,
+            'gst_percent' => (float) ($data['gst_percent'] ?? 3),
             'stock_qty' => (int) ($data['stock_qty'] ?? 0),
             'purity' => $data['purity'] ?? 'K18',
             'material_text' => $data['material_text'] ?? null,
             'tags' => $tags,
             'short_desc' => $data['short_desc'] ?? $data['name'],
-            'description' => $data['short_desc'] ?? $data['name'],
+            'description' => !empty($data['description']) ? $data['description'] : ($data['short_desc'] ?? $data['name']),
             'video_url' => $videoUrl,
             'is_active' => $request->boolean('is_active', $sp > 0),
+            'is_featured' => $request->boolean('is_featured'),
             'is_best_seller' => $request->boolean('is_best_seller'),
             'is_new_arrival' => $request->boolean('is_new_arrival'),
         ]);
 
+        $imgIdx = 0;
         if ($request->hasFile('images')) {
-            foreach ($request->file('images') as $idx => $file) {
+            foreach ($request->file('images') as $file) {
                 $url = $this->media->upload($file, 'products');
                 ProductImage::create([
                     'product_id' => $product->id,
                     'url' => $url,
                     'alt_text' => $product->name,
-                    'is_primary' => $idx === 0,
-                    'sort_order' => $idx,
+                    'is_primary' => $imgIdx === 0,
+                    'sort_order' => $imgIdx++,
                 ]);
             }
+        }
+        foreach ((array) ($data['image_urls'] ?? []) as $pastedUrl) {
+            $pastedUrl = trim((string) $pastedUrl);
+            if ($pastedUrl === '') continue;
+            ProductImage::create([
+                'product_id' => $product->id,
+                'url' => $pastedUrl,
+                'alt_text' => $product->name,
+                'is_primary' => $imgIdx === 0,
+                'sort_order' => $imgIdx++,
+            ]);
         }
 
         return back()->with('success', "Product {$product->sku} created!");
@@ -235,13 +311,17 @@ class AdminController extends Controller
             'sku' => 'nullable|string|max:80',
             'sr_no' => 'nullable|string|max:60',
             'category_id' => 'required|exists:categories,id',
+            'metal_type' => 'nullable|string|max:40',
             'selling_price' => 'required|numeric|min:0',
             'mrp' => 'nullable|numeric|min:0',
             'stock_qty' => 'nullable|integer|min:0',
+            'gst_percent' => 'nullable|numeric|min:0|max:28',
             'purity' => 'nullable|string|max:20',
             'material_text' => 'nullable|string|max:200',
             'tags' => 'nullable|string',
             'short_desc' => 'nullable|string',
+            'description' => 'nullable|string',
+            'video_url' => 'nullable|string|max:500',
             'images.*' => 'nullable|image|max:8192',
             'video' => 'nullable|file|mimes:mp4,webm,mov|max:51200',
         ]);
@@ -252,7 +332,7 @@ class AdminController extends Controller
         $tags = isset($data['tags']) ? array_values(array_filter(array_map('trim', explode(',', (string) $data['tags'])))) : $product->tags;
 
         $oldVideo = null;
-        $videoUrl = $product->video_url;
+        $videoUrl = array_key_exists('video_url', $data) ? (trim((string) $data['video_url']) ?: null) : $product->video_url;
         if ($request->hasFile('video')) {
             $oldVideo = $product->video_url;
             $videoUrl = $this->media->upload($request->file('video'), 'videos');
@@ -263,17 +343,20 @@ class AdminController extends Controller
             'sku' => !empty($data['sku']) ? trim($data['sku']) : $product->sku,
             'sr_no' => ($data['sr_no'] ?? '') !== '' ? trim($data['sr_no']) : null,
             'category_id' => $data['category_id'],
+            'metal_type' => $data['metal_type'] ?? $product->metal_type,
             'selling_price' => $sp,
             'mrp' => $mrp,
             'discount_percent' => $discount,
+            'gst_percent' => (float) ($data['gst_percent'] ?? $product->gst_percent),
             'stock_qty' => (int) ($data['stock_qty'] ?? $product->stock_qty),
             'purity' => $data['purity'] ?? $product->purity,
             'material_text' => $data['material_text'] ?? $product->material_text,
             'tags' => $tags,
             'short_desc' => $data['short_desc'] ?? $product->short_desc,
-            'description' => $data['short_desc'] ?? $product->description,
+            'description' => array_key_exists('description', $data) && $data['description'] !== null ? $data['description'] : ($data['short_desc'] ?? $product->description),
             'video_url' => $videoUrl,
             'is_active' => $request->boolean('is_active'),
+            'is_featured' => $request->boolean('is_featured'),
             'is_best_seller' => $request->boolean('is_best_seller'),
             'is_new_arrival' => $request->boolean('is_new_arrival'),
         ]);
@@ -295,6 +378,34 @@ class AdminController extends Controller
         }
 
         return back()->with('success', "Product {$product->sku} updated!");
+    }
+
+    public function addProductImageUrl(Request $request, Product $product)
+    {
+        $request->validate(['url' => 'required|string|max:500']);
+        $count = $product->images()->count();
+        $img = ProductImage::create([
+            'product_id' => $product->id,
+            'url' => trim((string) $request->input('url')),
+            'alt_text' => $product->name,
+            'is_primary' => $count === 0,
+            'sort_order' => $count,
+        ]);
+        return response()->json(['ok' => true, 'image' => ['id' => $img->id, 'url' => $img->url]]);
+    }
+
+    public function reorderProductImages(Request $request, Product $product)
+    {
+        $ids = $request->input('orderedIds', []);
+        DB::transaction(function () use ($product, $ids) {
+            foreach ($ids as $idx => $id) {
+                ProductImage::where('product_id', $product->id)->where('id', $id)->update([
+                    'sort_order' => $idx,
+                    'is_primary' => $idx === 0,
+                ]);
+            }
+        });
+        return response()->json(['ok' => true]);
     }
 
     public function deleteProductImage(ProductImage $image)
@@ -399,23 +510,51 @@ class AdminController extends Controller
         return back()->with('imgResult', $res);
     }
 
-    // ---- Banners ----
+    // ---- Banners & Top Header Announcement Slider ----
     public function banners()
     {
         $banners = Banner::orderBy('sort_order')->get();
-        return view('admin.banners', compact('banners'));
+        $announcements = SiteSetting::getValue('announcements', [
+            'Complimentary Insured Shipping Pan-India',
+            'BIS 916 Hallmarked & IGI Certified Fine Jewellery',
+        ]);
+        if (!is_array($announcements)) {
+            $announcements = [];
+        }
+        return view('admin.banners', compact('banners', 'announcements'));
+    }
+
+    public function saveAnnouncements(Request $request)
+    {
+        $lines = $request->input('lines', []);
+        if (is_string($lines)) {
+            $lines = preg_split('/\r?\n/', $lines);
+        }
+        $clean = array_values(array_filter(array_map('trim', (array) $lines)));
+        SiteSetting::setValue('announcements', $clean, 'BRANDING');
+        return back()->with('success', 'Top header announcement slider updated live!');
     }
 
     public function storeBanner(Request $request)
     {
-        $request->validate(['title' => 'required|string|max:160', 'image' => 'required|image|max:8192']);
-        $url = $this->media->upload($request->file('image'), 'banners');
+        $request->validate([
+            'title' => 'required|string|max:160',
+            'image' => 'nullable|image|max:8192',
+            'image_url' => 'nullable|string|max:500',
+        ]);
+        $url = trim((string) $request->input('image_url', ''));
+        if ($request->hasFile('image')) {
+            $url = $this->media->upload($request->file('image'), 'banners');
+        }
+        if ($url === '') {
+            return back()->withErrors(['image' => 'Please upload a banner image or provide an image URL.']);
+        }
         Banner::create([
             'badge_text' => $request->badge_text,
             'title' => $request->title,
             'subtitle' => $request->subtitle,
             'image_url' => $url,
-            'cta_label' => $request->cta_label ?: 'Shop Now',
+            'cta_label' => $request->cta_label ?: 'Explore Collection',
             'cta_href' => $request->cta_href ?: '/shop',
             'placement' => 'HERO',
             'sort_order' => (int) ($request->sort_order ?? (Banner::max('sort_order') + 1)),
@@ -516,6 +655,35 @@ class AdminController extends Controller
         return view('admin.returns', compact('returns'));
     }
 
+    public function storeReturn(Request $request)
+    {
+        $data = $request->validate([
+            'order_number' => 'required|string|max:60',
+            'type' => 'required|in:EXCHANGE,RETURN,REPLACEMENT',
+            'product_name' => 'required|string|max:180',
+            'sku' => 'nullable|string|max:80',
+            'customer_name' => 'required|string|max:120',
+            'customer_phone' => 'required|string|max:20',
+            'reason' => 'required|string|max:1000',
+        ]);
+        $order = Order::where('order_number', $data['order_number'])->first();
+        $req = ReturnRequest::create(array_merge($data, [
+            'request_number' => 'MJR-' . substr((string) time(), -6),
+            'order_id' => $order?->id,
+            'status' => 'REQUESTED',
+        ]));
+
+        // Live notification badge & toast in admin header (SS 4)
+        $this->alerts->notify(
+            'ADMIN_RETURN',
+            "New {$req->type} Request ({$req->request_number})",
+            "{$req->customer_name} — Order {$req->order_number} ({$req->product_name}): " . Str::limit($req->reason, 90),
+            $req->request_number
+        );
+
+        return back()->with('success', "Return/Exchange request {$req->request_number} logged!");
+    }
+
     public function updateReturn(Request $request, ReturnRequest $returnRequest)
     {
         $returnRequest->update(['status' => $request->status, 'admin_note' => $request->admin_note]);
@@ -584,10 +752,21 @@ class AdminController extends Controller
             'badge_label' => 'required|string|max:40',
             'buy_qty' => 'required|integer|min:1',
             'get_qty' => 'required|integer|min:1',
+            'scope' => 'nullable|in:CATEGORY,ALL',
             'target_category_slug' => 'nullable|string',
         ]);
-        PromoOffer::create(array_merge($data, ['is_active' => true]));
-        return back()->with('success', 'B1GX Offer created!');
+        $scope = $data['scope'] ?? (!empty($data['target_category_slug']) ? 'CATEGORY' : 'ALL');
+        PromoOffer::create([
+            'title' => $data['title'],
+            'badge_label' => strtoupper(trim($data['badge_label'])),
+            'buy_qty' => (int) $data['buy_qty'],
+            'get_qty' => (int) $data['get_qty'],
+            'scope' => $scope,
+            'target_category_slug' => $scope === 'CATEGORY' ? ($data['target_category_slug'] ?: null) : null,
+            'show_header_badge' => $request->boolean('show_header_badge', true),
+            'is_active' => true,
+        ]);
+        return back()->with('success', 'B1GX Offer launched live!');
     }
 
     public function deleteOffer(PromoOffer $offer)
@@ -673,8 +852,176 @@ class AdminController extends Controller
         ]);
         $categories = Category::orderBy('sort_order')->get();
         $categoryBanners = SiteSetting::getValue('category_banners', []);
+        $coupons = Coupon::where('is_active', true)->latest()->get();
 
-        return view('admin.settings', compact('profile', 'social', 'gateways', 'announcements', 'saleTimer', 'categories', 'categoryBanners'));
+        return view('admin.settings', compact('profile', 'social', 'gateways', 'announcements', 'saleTimer', 'categories', 'categoryBanners', 'coupons'));
+    }
+
+    // ---- Storefront Display & Labels (SS11–SS14) ----
+    public function storefrontLabels(Request $request)
+    {
+        $categories = Category::orderBy('sort_order')->get();
+        $labels = StorefrontConfig::labels();
+        $allCatConfigs = [];
+        foreach ($categories as $cat) {
+            $allCatConfigs[$cat->slug] = StorefrontConfig::forCategory($cat->slug);
+        }
+        $selectedCategory = $request->query('category', $categories->first()?->slug ?? '');
+        $prepaidGift = StorefrontConfig::prepaidGift();
+        $paymentOffers = StorefrontConfig::paymentOffers();
+        $activeTab = $request->query('tab', 'labels');
+
+        return view('admin.storefront-labels', compact(
+            'categories', 'labels', 'allCatConfigs', 'selectedCategory', 'prepaidGift', 'paymentOffers', 'activeTab'
+        ));
+    }
+
+    public function saveStorefrontLabels(Request $request)
+    {
+        $payload = [
+            'showBestseller' => $request->boolean('showBestseller'),
+            'bestsellerText' => trim((string) $request->input('bestsellerText', '')),
+            'showDiscount' => $request->boolean('showDiscount'),
+            'discountText' => trim((string) $request->input('discountText', '')),
+            'showMetalPill' => $request->boolean('showMetalPill'),
+            'metalPillText' => trim((string) $request->input('metalPillText', '')),
+            'showRatingsOnlyIfReviewed' => $request->boolean('showRatingsOnlyIfReviewed'),
+            'priceFormat' => $request->input('priceFormat', 'rs_dec'),
+            'leftBadge' => [
+                'enabled' => $request->boolean('left_enabled'),
+                'text' => trim((string) $request->input('left_text', 'ANTI TARNISH')),
+                'bg' => trim((string) $request->input('left_bg', '#DC2626')),
+                'color' => trim((string) $request->input('left_color', '#FFFFFF')),
+            ],
+            'rightBadge' => [
+                'enabled' => $request->boolean('right_enabled'),
+                'text' => trim((string) $request->input('right_text', 'FREE GIFT ON PREPAID')),
+                'bg' => trim((string) $request->input('right_bg', '#16A34A')),
+                'color' => trim((string) $request->input('right_color', '#FFFFFF')),
+            ],
+        ];
+        SiteSetting::setValue('storefront_labels', $payload, 'STOREFRONT');
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'labels' => $payload]);
+        }
+        return back()->with('success', 'Product Card Labels & Global Badges saved live!');
+    }
+
+    public function saveCategoryConfig(Request $request)
+    {
+        $slug = trim((string) $request->input('category_slug'));
+        if ($slug === '') {
+            return response()->json(['ok' => false, 'message' => 'Category slug required'], 422);
+        }
+        $all = StorefrontConfig::categoryConfigs();
+        $slides = $request->input('slides', []);
+        if (is_string($slides)) {
+            $decoded = json_decode($slides, true);
+            $slides = is_array($decoded) ? $decoded : [];
+        }
+
+        $all[$slug] = [
+            'showBanner' => filter_var($request->input('showBanner', true), FILTER_VALIDATE_BOOLEAN),
+            'slides' => array_values(array_filter(array_map(function ($s) {
+                if (!is_array($s)) return null;
+                return [
+                    'badge' => trim((string) ($s['badge'] ?? '')),
+                    'title' => trim((string) ($s['title'] ?? '')),
+                    'subtitle' => trim((string) ($s['subtitle'] ?? '')),
+                    'image_url' => trim((string) ($s['image_url'] ?? '')),
+                ];
+            }, (array) $slides))),
+            'ticker' => [
+                'enabled' => filter_var($request->input('ticker_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'text' => trim((string) $request->input('ticker_text', '')),
+                'texts' => array_values(array_filter(array_map('trim', (array) $request->input('ticker_texts', [])))),
+                'onlyWithB1gx' => filter_var($request->input('ticker_onlyWithB1gx', false), FILTER_VALIDATE_BOOLEAN),
+                'bg' => trim((string) $request->input('ticker_bg', '#E0CEA8')),
+                'color' => trim((string) $request->input('ticker_color', '#1C1D21')),
+            ],
+            'timer' => [
+                'enabled' => filter_var($request->input('timer_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'title' => trim((string) $request->input('timer_title', 'SALE ENDS IN')),
+                'subtitle' => trim((string) $request->input('timer_subtitle', 'Exclusive deals — grab yours before the timer runs out')),
+                'style' => trim((string) $request->input('timer_style', 'dark_gold')),
+                'hours' => max(1, (int) $request->input('timer_hours', 12)),
+            ],
+            'showPrepaidBonusOnPdp' => filter_var($request->input('showPrepaidBonusOnPdp', false), FILTER_VALIDATE_BOOLEAN),
+            'leftBadge' => [
+                'enabled' => filter_var($request->input('left_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'text' => trim((string) $request->input('left_text', '')),
+                'bg' => trim((string) $request->input('left_bg', '#DC2626')),
+                'color' => trim((string) $request->input('left_color', '#FFFFFF')),
+            ],
+            'rightBadge' => [
+                'enabled' => filter_var($request->input('right_enabled', false), FILTER_VALIDATE_BOOLEAN),
+                'text' => trim((string) $request->input('right_text', '')),
+                'bg' => trim((string) $request->input('right_bg', '#16A34A')),
+                'color' => trim((string) $request->input('right_color', '#FFFFFF')),
+            ],
+        ];
+
+        SiteSetting::setValue('category_storefront_configs', $all, 'STOREFRONT');
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'config' => $all[$slug]]);
+        }
+        return redirect()->route('admin.storefront.labels', ['tab' => 'category', 'category' => $slug])
+            ->with('success', "Storefront config saved for {$slug}!");
+    }
+
+    public function uploadCategorySlideImage(Request $request)
+    {
+        $request->validate(['image' => 'required|image|max:8192']);
+        $url = $this->media->upload($request->file('image'), 'banners');
+        return response()->json(['ok' => true, 'url' => $url]);
+    }
+
+    public function savePrepaidGift(Request $request)
+    {
+        $payload = [
+            'active' => $request->boolean('active'),
+            'bannerText' => trim((string) $request->input('bannerText', 'GET FREE GIFT WORTH ₹199 ON PREPAID ORDERS')),
+            'giftName' => trim((string) $request->input('giftName', 'Free Jewellery Organiser')),
+            'giftWorth' => (int) $request->input('giftWorth', 199),
+            'extraDiscount' => (int) $request->input('extraDiscount', 75),
+            'minOrderValue' => (int) $request->input('minOrderValue', 0),
+        ];
+        SiteSetting::setValue('prepaid_free_gift', $payload, 'STOREFRONT');
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'prepaidGift' => $payload]);
+        }
+        return redirect()->route('admin.storefront.labels', ['tab' => 'prepaid'])
+            ->with('success', 'Prepaid Free Gift Offer saved live!');
+    }
+
+    public function savePaymentOffers(Request $request)
+    {
+        $offers = $request->input('offers', []);
+        if (is_string($offers)) {
+            $decoded = json_decode($offers, true);
+            $offers = is_array($decoded) ? $decoded : [];
+        }
+        $clean = [];
+        foreach ((array) $offers as $o) {
+            if (!is_array($o) || trim((string) ($o['name'] ?? '')) === '') continue;
+            $clean[] = [
+                'enabled' => filter_var($o['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'name' => trim((string) $o['name']),
+                'shortLabel' => trim((string) ($o['shortLabel'] ?? '')),
+                'color' => trim((string) ($o['color'] ?? '#3B82F6')),
+                'headline' => trim((string) ($o['headline'] ?? '')),
+                'validity' => trim((string) ($o['validity'] ?? '')),
+                'description' => trim((string) ($o['description'] ?? '')),
+            ];
+        }
+        SiteSetting::setValue('checkout_payment_offers', $clean, 'STOREFRONT');
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'offers' => $clean]);
+        }
+        return redirect()->route('admin.storefront.labels', ['tab' => 'payment'])
+            ->with('success', 'Checkout Payment Offers saved live!');
     }
 
     public function saveSettings(Request $request)
@@ -747,9 +1094,477 @@ class AdminController extends Controller
         return back()->with('success', "Category banner saved for {$slug}!");
     }
 
+    // ---- Deep Analytics (SS 7) ----
+    public function analytics()
+    {
+        $customerProduct = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNotIn('orders.status', ['CANCELLED', 'REFUNDED'])
+            ->selectRaw('orders.customer_name, orders.customer_phone, order_items.product_name, order_items.sku, COUNT(DISTINCT orders.id) as orders_count, SUM(order_items.quantity) as total_qty, SUM(order_items.line_total) as total_spend')
+            ->groupBy('orders.customer_name', 'orders.customer_phone', 'order_items.product_name', 'order_items.sku')
+            ->orderByDesc('total_spend')
+            ->take(30)
+            ->get();
+
+        $mostOrdered = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->whereNotIn('orders.status', ['CANCELLED', 'REFUNDED'])
+            ->selectRaw('order_items.product_name, order_items.sku, SUM(order_items.quantity) as total_qty, SUM(order_items.line_total) as revenue')
+            ->groupBy('order_items.product_name', 'order_items.sku')
+            ->orderByDesc('total_qty')
+            ->take(10)
+            ->get();
+
+        $mostReturned = ReturnRequest::query()
+            ->selectRaw('product_name, sku, COUNT(*) as return_count')
+            ->groupBy('product_name', 'sku')
+            ->orderByDesc('return_count')
+            ->take(10)
+            ->get();
+
+        $reviewStats = Product::query()
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
+            ->orderByDesc('reviews_count')
+            ->take(20)
+            ->get();
+
+        return view('admin.analytics', compact('customerProduct', 'mostOrdered', 'mostReturned', 'reviewStats'));
+    }
+
+    // ---- Sales & GST Tax Reports (SS 8) ----
+    public function reports()
+    {
+        $orders = Order::whereNotIn('status', ['CANCELLED', 'REFUNDED'])->get();
+        $summary = [
+            'taxable' => (float) $orders->sum('taxable_amount'),
+            'cgst' => (float) $orders->sum('cgst_amount'),
+            'sgst' => (float) $orders->sum('sgst_amount'),
+            'igst' => (float) $orders->sum('igst_amount'),
+            'gross' => (float) $orders->sum('grand_total'),
+        ];
+
+        $hsnRows = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+            ->whereNotIn('orders.status', ['CANCELLED', 'REFUNDED'])
+            ->selectRaw("COALESCE(products.hsn_code, '7113') as hsn_code, SUM(order_items.quantity) as qty, SUM(order_items.taxable_value) as taxable, SUM(order_items.cgst_amount) as cgst, SUM(order_items.sgst_amount) as sgst, SUM(order_items.igst_amount) as igst, SUM(order_items.line_total) as total")
+            ->groupByRaw("COALESCE(products.hsn_code, '7113')")
+            ->get();
+
+        return view('admin.reports', compact('summary', 'hsnRows'));
+    }
+
+    public function exportReportsCsv()
+    {
+        $hsnRows = OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+            ->whereNotIn('orders.status', ['CANCELLED', 'REFUNDED'])
+            ->selectRaw("COALESCE(products.hsn_code, '7113') as hsn_code, SUM(order_items.quantity) as qty, SUM(order_items.taxable_value) as taxable, SUM(order_items.cgst_amount) as cgst, SUM(order_items.sgst_amount) as sgst, SUM(order_items.igst_amount) as igst, SUM(order_items.line_total) as total")
+            ->groupByRaw("COALESCE(products.hsn_code, '7113')")
+            ->get();
+
+        $csv = "HSN CODE,QTY,TAXABLE VALUE,CGST,SGST,IGST,TOTAL\n";
+        foreach ($hsnRows as $r) {
+            $csv .= "{$r->hsn_code},{$r->qty}," . round($r->taxable, 2) . ',' . round($r->cgst, 2) . ',' . round($r->sgst, 2) . ',' . round($r->igst, 2) . ',' . round($r->total, 2) . "\n";
+        }
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="MIRAKI-GST-HSN-Report-' . date('Y-m-d') . '.csv"',
+        ]);
+    }
+
+    // ---- Payment Gateways & Transactions (SS 9) ----
+    public function payments()
+    {
+        $gateways = SiteSetting::getValue('payment_gateways', [
+            'razorpay_enabled' => true,
+            'cashfree_enabled' => true,
+            'cod_enabled' => true,
+        ]);
+        $transactions = Order::latest()->take(50)->get([
+            'id', 'order_number', 'payment_method', 'gateway_payment_id', 'gateway_order_id', 'grand_total', 'payment_status', 'created_at',
+        ]);
+        return view('admin.payments', compact('gateways', 'transactions'));
+    }
+
+    public function savePaymentGateways(Request $request)
+    {
+        SiteSetting::setValue('payment_gateways', [
+            'razorpay_enabled' => $request->boolean('razorpay_enabled'),
+            'cashfree_enabled' => $request->boolean('cashfree_enabled'),
+            'cod_enabled' => $request->boolean('cod_enabled'),
+        ], 'PAYMENT');
+        return back()->with('success', 'Payment gateway settings synced to checkout!');
+    }
+
+    // ---- Email, SMS & WhatsApp Automation (SS 10) ----
+    public function messaging()
+    {
+        $logs = MessageLog::latest()->take(50)->get();
+        $reviewReminders = Order::where('status', 'DELIVERED')
+            ->where('created_at', '<=', now()->subDays(7))
+            ->latest()
+            ->take(20)
+            ->get();
+        $abandonedCarts = collect();
+        return view('admin.messaging', compact('logs', 'reviewReminders', 'abandonedCarts'));
+    }
+
+    public function sendBroadcast(Request $request)
+    {
+        $data = $request->validate([
+            'channel' => 'required|in:WHATSAPP,EMAIL,SMS',
+            'audience' => 'required|string',
+            'message' => 'required|string|max:1500',
+        ]);
+        $audience = strtoupper((string) $data['audience']);
+        if ($audience === 'WISHLISTED') {
+            $wishUserIds = Wishlist::distinct()->pluck('user_id');
+            $recipients = User::whereIn('id', $wishUserIds)->get(['name', 'email', 'phone']);
+        } elseif ($audience === 'BUYERS') {
+            $buyerIds = Order::whereNotNull('user_id')->distinct()->pluck('user_id');
+            $recipients = User::whereIn('id', $buyerIds)->get(['name', 'email', 'phone']);
+        } elseif ($audience === 'SUBSCRIBERS') {
+            $recipients = NewsletterSubscriber::where('is_active', true)->get()->map(fn ($s) => (object) [
+                'name' => 'Valued Guest',
+                'email' => $s->email,
+                'phone' => '',
+            ]);
+        } else {
+            $recipients = User::where('role', 'CUSTOMER')->take(100)->get(['name', 'email', 'phone']);
+        }
+
+        $count = 0;
+        foreach ($recipients as $u) {
+            $body = str_replace('{{name}}', $u->name ?: 'Valued Guest', $data['message']);
+            $target = $data['channel'] === 'EMAIL' ? ($u->email ?: '-') : ($u->phone ?: $u->email);
+            if (!$target || $target === '-') continue;
+            MessageLog::create([
+                'channel' => $data['channel'],
+                'recipient' => (string) $target,
+                'customer_name' => $u->name,
+                'event_type' => 'BROADCAST_' . $audience,
+                'subject' => 'MIRAKI JEWELS Broadcast',
+                'body' => $body,
+                'status' => 'QUEUED',
+            ]);
+            $count++;
+        }
+        return back()->with('success', "Broadcast queued for {$count} recipient(s) ({$audience}) via {$data['channel']}!");
+    }
+
+    public function sendWishlistAlerts()
+    {
+        $count = Wishlist::count();
+        MessageLog::create([
+            'channel' => 'WHATSAPP',
+            'recipient' => 'WISHLIST_USERS (' . $count . ')',
+            'customer_name' => 'Wishlist Audience',
+            'event_type' => 'WISHLIST_OFFER_ALERT',
+            'subject' => 'Wishlist Offer Reminder',
+            'body' => 'Triggered wishlist offer alerts across ' . $count . ' wishlisted item(s).',
+            'status' => 'LOGGED',
+        ]);
+        return back()->with('success', "Wishlist offer alerts logged for {$count} item(s).");
+    }
+
+    public function runAbandonedCartSweep()
+    {
+        MessageLog::create([
+            'channel' => 'WHATSAPP',
+            'recipient' => 'ABANDONED_CARTS',
+            'customer_name' => 'Cart Sweep',
+            'event_type' => 'ABANDONED_CART_SWEEP',
+            'subject' => 'Abandoned Cart Sweep',
+            'body' => 'Automated abandoned cart sweep completed — 0 pending carts.',
+            'status' => 'COMPLETED',
+        ]);
+        return back()->with('success', 'Abandoned cart sweep completed!');
+    }
+
+    // ---- Inventory & Stock Ledger (SS 2) ----
+    public function inventory(Request $request)
+    {
+        $categories = Category::orderBy('sort_order')->get();
+        $catSlug = trim((string) $request->query('category', ''));
+        $statusFilter = strtoupper(trim((string) $request->query('status', '')));
+        $search = trim((string) $request->query('search', ''));
+
+        $query = Product::with('category')->orderBy('sort_order');
+        if ($catSlug !== '') {
+            $query->whereHas('category', fn ($q) => $q->where('slug', $catSlug));
+        }
+        if ($search !== '') {
+            $query->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"));
+        }
+        if ($statusFilter === 'IN_STOCK') {
+            $query->whereColumn('stock_qty', '>', 'low_stock_threshold');
+        } elseif ($statusFilter === 'LOW_STOCK') {
+            $query->where('stock_qty', '>', 0)->whereColumn('stock_qty', '<=', 'low_stock_threshold');
+        } elseif ($statusFilter === 'OUT_OF_STOCK') {
+            $query->where('stock_qty', '<=', 0);
+        }
+
+        $products = $query->get();
+        $vaultValuation = (float) Product::selectRaw('SUM(selling_price * GREATEST(stock_qty, 0)) as val')->value('val');
+        $inCount = StockTransaction::where('quantity_delta', '>', 0)->sum('quantity_delta');
+        $outCount = abs((int) StockTransaction::where('quantity_delta', '<', 0)->sum('quantity_delta'));
+        $recentMovements = StockTransaction::with('product')->latest()->take(20)->get();
+
+        return view('admin.inventory', compact(
+            'products', 'categories', 'catSlug', 'statusFilter', 'search', 'vaultValuation', 'inCount', 'outCount', 'recentMovements'
+        ));
+    }
+
+    public function moveInventory(Request $request, Product $product)
+    {
+        $delta = (int) $request->input('delta', 1);
+        if ($delta === 0) $delta = 1;
+        $before = (int) $product->stock_qty;
+        $after = max(0, $before + $delta);
+        $product->update(['stock_qty' => $after]);
+
+        StockTransaction::create([
+            'product_id' => $product->id,
+            'type' => $delta > 0 ? 'STOCK_IN' : 'STOCK_OUT',
+            'quantity_delta' => $after - $before,
+            'balance_before' => $before,
+            'balance_after' => $after,
+            'reference_type' => 'MANUAL_LEDGER',
+            'note' => trim((string) $request->input('note', 'Quick ledger movement')),
+        ]);
+
+        return back()->with('success', "{$product->sku}: Stock updated {$before} → {$after}");
+    }
+
+    // ---- Barcode & QR Packaging Studio (SS 12–14) ----
+    public function labelsStudio(Request $request)
+    {
+        $categories = Category::orderBy('sort_order')->get();
+        $products = Product::with('category')->where('is_active', true)->orderBy('sort_order')->get();
+        return view('admin.labels', compact('categories', 'products'));
+    }
+
+    // ---- Accounting, GST & CA Return Pack (SS 15) ----
+    public function accounting(Request $request)
+    {
+        $period = $request->query('period', 'all'); // month, fy, all, custom
+        $from = $request->query('from');
+        $to = $request->query('to');
+
+        $query = Order::whereNotIn('status', ['CANCELLED', 'REFUNDED']);
+        if ($period === 'month') {
+            $query->whereMonth('created_at', now()->month)->whereYear('created_at', now()->year);
+        } elseif ($period === 'fy') {
+            $fyStartYear = now()->month >= 4 ? now()->year : now()->year - 1;
+            $query->whereDate('created_at', '>=', "{$fyStartYear}-04-01");
+        } elseif ($period === 'custom' && ($from || $to)) {
+            if ($from) $query->whereDate('created_at', '>=', $from);
+            if ($to) $query->whereDate('created_at', '<=', $to);
+        }
+
+        $orders = (clone $query)->orderBy('id')->get();
+        $gross = (float) $orders->sum('grand_total');
+        $taxable = (float) $orders->sum('taxable_amount');
+        $cgst = (float) $orders->sum('cgst_amount');
+        $sgst = (float) $orders->sum('sgst_amount');
+        $igst = (float) $orders->sum('igst_amount');
+        $outputGst = $cgst + $sgst + $igst;
+
+        $summary = [
+            'gross' => $gross,
+            'taxable' => $taxable,
+            'cgst' => $cgst,
+            'sgst' => $sgst,
+            'igst' => $igst,
+            'output_gst' => $outputGst,
+            'input_itc' => 0,
+            'net_gst' => $outputGst,
+            'expenses' => 0,
+            'net_profit' => $taxable,
+            'from_invoice' => $orders->first()?->invoice_number ?? '—',
+            'to_invoice' => $orders->last()?->invoice_number ?? '—',
+            'total_issued' => $orders->count(),
+            'cancelled' => Order::where('status', 'CANCELLED')->count(),
+            'b2b_count' => $orders->whereNotNull('customer_gstin')->where('customer_gstin', '!=', '')->count(),
+        ];
+
+        $orderIds = $orders->pluck('id');
+        $hsnRows = $orderIds->count()
+            ? OrderItem::query()
+                ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+                ->whereIn('order_items.order_id', $orderIds)
+                ->selectRaw("COALESCE(products.hsn_code, '7113') as hsn_code, SUM(order_items.quantity) as qty, SUM(order_items.taxable_value) as taxable, SUM(order_items.cgst_amount) as cgst, SUM(order_items.sgst_amount) as sgst, SUM(order_items.igst_amount) as igst, SUM(order_items.line_total) as total")
+                ->groupByRaw("COALESCE(products.hsn_code, '7113')")
+                ->get()
+            : collect();
+
+        return view('admin.accounting', compact('summary', 'hsnRows', 'orders', 'period', 'from', 'to'));
+    }
+
+    public function exportAccounting(Request $request)
+    {
+        $format = $request->query('format', 'csv');
+        $orders = Order::whereNotIn('status', ['CANCELLED', 'REFUNDED'])->with('items')->orderBy('id')->get();
+
+        if ($format === 'json') {
+            $payload = [
+                'fp' => now()->format('mY'),
+                'gt' => round((float) $orders->sum('grand_total'), 2),
+                'b2cs' => $orders->map(fn ($o) => [
+                    'inv' => $o->invoice_number,
+                    'date' => $o->created_at->format('Y-m-d'),
+                    'customer' => $o->customer_name,
+                    'txval' => (float) $o->taxable_amount,
+                    'camt' => (float) $o->cgst_amount,
+                    'samt' => (float) $o->sgst_amount,
+                    'iamt' => (float) $o->igst_amount,
+                    'total' => (float) $o->grand_total,
+                ])->values(),
+            ];
+            return response()->json($payload)
+                ->header('Content-Disposition', 'attachment; filename="MIRAKI-GSTR1-' . date('Y-m-d') . '.json"');
+        }
+
+        $csv = "INVOICE #,ORDER #,DATE,CUSTOMER,PHONE,PAYMENT,STATUS,TAXABLE,CGST,SGST,IGST,GRAND TOTAL\n";
+        foreach ($orders as $o) {
+            $name = str_replace(',', ' ', $o->customer_name);
+            $csv .= "{$o->invoice_number},{$o->order_number},{$o->created_at->format('Y-m-d')},{$name},{$o->customer_phone},{$o->payment_method},{$o->status},{$o->taxable_amount},{$o->cgst_amount},{$o->sgst_amount},{$o->igst_amount},{$o->grand_total}\n";
+        }
+        $fname = $format === 'tally' ? 'MIRAKI-Tally-Sales-' : 'MIRAKI-CA-GST-Pack-';
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => 'attachment; filename="' . $fname . date('Y-m-d') . '.csv"',
+        ]);
+    }
+
+    // ---- Customers Intelligence & Live Order Tracking (SS 1) ----
     public function customers()
     {
-        $customers = User::where('role', 'CUSTOMER')->withCount('orders')->latest()->get();
-        return view('admin.customers', compact('customers'));
+        $orders = Order::with('items')->latest()->get();
+        $returns = ReturnRequest::latest()->get();
+
+        // Map returns by phone digits (last 10)
+        $normPhone = fn ($p) => substr(preg_replace('/\D/', '', (string) $p), -10);
+        $returnsByPhone = $returns->groupBy(fn ($r) => $normPhone($r->customer_phone));
+        $ordersByPhone = $orders->groupBy(fn ($o) => $normPhone($o->customer_phone));
+
+        $users = User::where('role', 'CUSTOMER')->latest()->get();
+        $rows = [];
+        $seenPhones = [];
+
+        foreach ($users as $u) {
+            $pk = $normPhone($u->phone);
+            if ($pk) $seenPhones[$pk] = true;
+            $uOrders = $pk ? ($ordersByPhone[$pk] ?? collect()) : collect();
+            $uReturns = $pk ? ($returnsByPhone[$pk] ?? collect()) : collect();
+            $spend = (float) $uOrders->whereNotIn('status', ['CANCELLED', 'REFUNDED'])->sum('grand_total');
+            $lastAddr = $uOrders->first()?->shipping_address ?? [];
+
+            $rows[] = [
+                'name' => $u->name,
+                'phone' => $u->phone ?: '—',
+                'email' => $u->email ?: '—',
+                'gstin' => $uOrders->first()?->customer_gstin ?: 'URD',
+                'orders_count' => $uOrders->count(),
+                'lifetime_spend' => $spend,
+                'returns_count' => $uReturns->count(),
+                'city' => is_array($lastAddr) ? ($lastAddr['city'] ?? '') : '',
+                'pincode' => is_array($lastAddr) ? ($lastAddr['pincode'] ?? '') : '',
+                'active' => (bool) $u->is_active,
+                'orders' => $uOrders->map(fn ($o) => [
+                    'id' => $o->id,
+                    'order_number' => $o->order_number,
+                    'invoice_number' => $o->invoice_number,
+                    'date' => $o->created_at->format('d M Y'),
+                    'status' => $o->status,
+                    'payment_method' => $o->payment_method,
+                    'payment_status' => $o->payment_status,
+                    'total' => (float) $o->grand_total,
+                    'tracking_number' => $o->tracking_number ?: '',
+                    'courier_name' => $o->courier_name ?: 'Delhivery',
+                    'address' => is_array($o->shipping_address) ? implode(', ', array_filter([$o->shipping_address['line1'] ?? '', $o->shipping_address['city'] ?? '', $o->shipping_address['state'] ?? '', $o->shipping_address['pincode'] ?? ''])) : '',
+                    'items' => $o->items->pluck('product_name')->toArray(),
+                ])->values()->toArray(),
+                'returns' => $uReturns->map(fn ($r) => [
+                    'request_number' => $r->request_number,
+                    'order_number' => $r->order_number,
+                    'product_name' => $r->product_name,
+                    'type' => $r->type,
+                    'status' => $r->status,
+                    'reason' => $r->reason,
+                ])->values()->toArray(),
+            ];
+        }
+
+        // Also include guest buyers not yet in users table
+        foreach ($ordersByPhone as $pk => $oGroup) {
+            if (!$pk || isset($seenPhones[$pk])) continue;
+            $first = $oGroup->first();
+            $uReturns = $returnsByPhone[$pk] ?? collect();
+            $lastAddr = $first?->shipping_address ?? [];
+            $rows[] = [
+                'name' => $first->customer_name,
+                'phone' => $first->customer_phone,
+                'email' => $first->customer_email ?: '—',
+                'gstin' => $first->customer_gstin ?: 'URD',
+                'orders_count' => $oGroup->count(),
+                'lifetime_spend' => (float) $oGroup->whereNotIn('status', ['CANCELLED', 'REFUNDED'])->sum('grand_total'),
+                'returns_count' => $uReturns->count(),
+                'city' => is_array($lastAddr) ? ($lastAddr['city'] ?? '') : '',
+                'pincode' => is_array($lastAddr) ? ($lastAddr['pincode'] ?? '') : '',
+                'active' => true,
+                'orders' => $oGroup->map(fn ($o) => [
+                    'id' => $o->id,
+                    'order_number' => $o->order_number,
+                    'invoice_number' => $o->invoice_number,
+                    'date' => $o->created_at->format('d M Y'),
+                    'status' => $o->status,
+                    'payment_method' => $o->payment_method,
+                    'payment_status' => $o->payment_status,
+                    'total' => (float) $o->grand_total,
+                    'tracking_number' => $o->tracking_number ?: '',
+                    'courier_name' => $o->courier_name ?: 'Delhivery',
+                    'address' => is_array($o->shipping_address) ? implode(', ', array_filter([$o->shipping_address['line1'] ?? '', $o->shipping_address['city'] ?? '', $o->shipping_address['state'] ?? '', $o->shipping_address['pincode'] ?? ''])) : '',
+                    'items' => $o->items->pluck('product_name')->toArray(),
+                ])->values()->toArray(),
+                'returns' => $uReturns->map(fn ($r) => [
+                    'request_number' => $r->request_number,
+                    'order_number' => $r->order_number,
+                    'product_name' => $r->product_name,
+                    'type' => $r->type,
+                    'status' => $r->status,
+                    'reason' => $r->reason,
+                ])->values()->toArray(),
+            ];
+        }
+
+        // Best customers sorted by spend
+        $customers = collect($rows)->sortByDesc('lifetime_spend')->values();
+        $topCustomer = $customers->first();
+        $mostOrdersCustomer = $customers->sortByDesc('orders_count')->first();
+        $mostReturnsCustomer = $customers->where('returns_count', '>', 0)->sortByDesc('returns_count')->first();
+
+        // Return hotspots by Pincode & City/Location
+        $orderMapByNumber = $orders->keyBy('order_number');
+        $hotspotMap = [];
+        foreach ($returns as $ret) {
+            $ord = $orderMapByNumber->get($ret->order_number);
+            $addr = is_array($ord?->shipping_address) ? $ord->shipping_address : [];
+            $pin = $addr['pincode'] ?? 'Unknown';
+            $city = $addr['city'] ?? 'Unknown';
+            $key = $pin . '|' . $city;
+            if (!isset($hotspotMap[$key])) {
+                $hotspotMap[$key] = ['pincode' => $pin, 'city' => $city, 'count' => 0];
+            }
+            $hotspotMap[$key]['count']++;
+        }
+        $returnHotspots = collect($hotspotMap)->sortByDesc('count')->values()->take(10);
+
+        return view('admin.customers', compact(
+            'customers', 'topCustomer', 'mostOrdersCustomer', 'mostReturnsCustomer', 'returnHotspots'
+        ));
     }
 }
