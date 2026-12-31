@@ -149,6 +149,40 @@ class StorefrontController extends Controller
         return view('storefront.cart', compact('activeOffers'));
     }
 
+    public function sharedCartJson(Request $request)
+    {
+        $raw = trim((string) $request->query('items', ''));
+        if ($raw === '') {
+            return response()->json(['items' => []]);
+        }
+        $qtyMap = [];
+        foreach (explode(',', $raw) as $pair) {
+            $parts = explode(':', trim($pair));
+            $id = (int) ($parts[0] ?? 0);
+            $qty = max(1, min(20, (int) ($parts[1] ?? 1)));
+            if ($id > 0) $qtyMap[$id] = $qty;
+        }
+        if (empty($qtyMap)) {
+            return response()->json(['items' => []]);
+        }
+        $products = Product::with('images')
+            ->whereIn('id', array_keys($qtyMap))
+            ->where('is_active', true)
+            ->get()
+            ->map(fn ($p) => [
+                'product_id' => $p->id,
+                'name' => $p->name,
+                'slug' => $p->slug,
+                'sku' => $p->sku,
+                'price' => (float) $p->selling_price,
+                'mrp' => (float) $p->mrp,
+                'image' => $p->primary_image,
+                'quantity' => $qtyMap[$p->id] ?? 1,
+            ])->values();
+
+        return response()->json(['items' => $products]);
+    }
+
     public function checkout()
     {
         $gateways = SiteSetting::getValue('payment_gateways', [

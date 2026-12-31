@@ -31,4 +31,24 @@ return [
         ],
     ],
 
+    'cashfree' => [
+        'app_id' => env('CASHFREE_APP_ID', ''),
+        'secret_key' => env('CASHFREE_SECRET_KEY', ''),
+        'env' => env('CASHFREE_ENV', 'SANDBOX'), // SANDBOX or PRODUCTION
+        'api_version' => env('CASHFREE_API_VERSION', '2023-08-01'),
+    ],
+
+    'razorpay' => [
+        'key_id' => env('RAZORPAY_KEY_ID', ''),
+        'key_secret' => env('RAZORPAY_KEY_SECRET', ''),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET', ''),
+    ],
+
+    'delhivery' => [
+        'enabled' => env('DELHIVERY_ENABLED', false),
+        'mode' => env('DELHIVERY_MODE', 'STAGING'),
+        'token' => env('DELHIVERY_API_TOKEN', ''),
+        'pickup_location' => env('DELHIVERY_PICKUP_LOCATION', 'MIRAKI JEWELS B2C'),
+    ],
+
 ];

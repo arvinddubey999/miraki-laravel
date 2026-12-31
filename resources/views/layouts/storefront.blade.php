@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token() }}" />
   <title>@yield('title', 'MIRAKI JEWELS | Anti-Tarnish & Skin Safe Everyday Luxury Jewellery')</title>
   <link rel="icon" type="image/png" href="/brand/meraqi-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -94,18 +95,18 @@
 
   {{-- Sticky Luxury Navbar --}}
   <header class="sticky top-0 z-40 border-b border-gold-200 bg-white/95 backdrop-blur-md">
-    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 lg:px-6">
-      <div class="flex items-center gap-3">
-        <button @click="mobileNav = true" class="rounded-lg p-1.5 lg:hidden">
-          <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-1.5 px-2.5 py-2.5 sm:gap-3 sm:px-4 sm:py-3 lg:px-6">
+      <div class="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink">
+        <button @click="mobileNav = true" class="shrink-0 rounded-lg p-1.5 lg:hidden" aria-label="Menu">
+          <svg class="h-5 w-5 sm:h-6 sm:w-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <a href="{{ route('home') }}" class="flex items-center gap-2.5 shrink-0">
-          <div class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-gold-400/70 bg-obsidian-900 p-1">
+        <a href="{{ route('home') }}" class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div class="flex h-9 w-9 sm:h-11 sm:w-11 items-center justify-center rounded-full border-2 border-gold-400/70 bg-obsidian-900 p-1">
             <img src="/brand/meraqi-monogram.png" alt="M" class="h-full w-full object-contain" />
           </div>
           <div class="leading-none">
-            <span class="font-serif text-xl font-bold tracking-[0.16em] text-obsidian-900 sm:text-2xl">MIRA<span class="text-gold-600">KI</span></span>
-            <p class="text-[8px] font-bold uppercase tracking-[0.38em] text-gold-700 mt-0.5">JEWELS</p>
+            <span class="font-serif text-base font-bold tracking-[0.12em] text-obsidian-900 sm:text-2xl sm:tracking-[0.16em]">MIRA<span class="text-gold-600">KI</span></span>
+            <p class="text-[7px] font-bold uppercase tracking-[0.3em] text-gold-700 mt-0.5 sm:text-[8px] sm:tracking-[0.38em]">JEWELS</p>
           </div>
         </a>
       </div>
@@ -127,24 +128,25 @@
         <a href="{{ route('exchange') }}" class="text-[13px] tracking-wide transition hover:text-gold-600 {{ request()->routeIs('exchange') ? 'text-gold-600 font-semibold' : 'font-medium text-obsidian-800' }}">Exchange Order</a>
       </nav>
 
-      <div class="flex items-center gap-1.5 sm:gap-2.5">
-        <button @click="openSearch()" aria-label="Search" class="rounded-full p-2 text-obsidian-900 hover:bg-gold-100">
-          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <div class="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
+        <button @click="openSearch()" aria-label="Search" class="rounded-full p-1.5 sm:p-2 text-obsidian-900 hover:bg-gold-100">
+          <svg class="h-[18px] w-[18px] sm:h-5 sm:w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         </button>
-        <a href="{{ route('wishlist') }}" class="relative rounded-full p-2 text-obsidian-900 hover:bg-gold-100">
-          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-8.5C.7 9.4 2.4 5 6.8 5c2.2 0 3.9 1.2 5.2 2.8C13.3 6.2 15 5 17.2 5c4.4 0 6.1 4.4 4.3 7.5C19 16.5 12 21 12 21z"/></svg>
-          <span x-show="wishlist.length > 0" x-text="wishlist.length" class="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-700 px-1 text-[10px] font-bold text-white"></span>
+        <a href="{{ route('wishlist') }}" class="relative rounded-full p-1.5 sm:p-2 text-obsidian-900 hover:bg-gold-100">
+          <svg class="h-[18px] w-[18px] sm:h-5 sm:w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M12 21s-7-4.5-9.5-8.5C.7 9.4 2.4 5 6.8 5c2.2 0 3.9 1.2 5.2 2.8C13.3 6.2 15 5 17.2 5c4.4 0 6.1 4.4 4.3 7.5C19 16.5 12 21 12 21z"/></svg>
+          <span x-show="wishlist.length > 0" x-text="wishlist.length" class="absolute right-0 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-700 px-1 text-[9px] font-bold text-white"></span>
         </a>
-        <a href="{{ route('cart') }}" class="relative rounded-full p-2 text-obsidian-900 hover:bg-gold-100">
-          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
-          <span x-show="cartCount > 0" x-text="cartCount" class="absolute right-0.5 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-obsidian-900 px-1 text-[10px] font-bold text-gold-300"></span>
+        <a href="{{ route('cart') }}" class="relative rounded-full p-1.5 sm:p-2 text-obsidian-900 hover:bg-gold-100">
+          <svg class="h-[18px] w-[18px] sm:h-5 sm:w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+          <span x-show="cartCount > 0" x-text="cartCount" class="absolute right-0 top-0 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-obsidian-900 px-1 text-[9px] font-bold text-gold-300"></span>
         </a>
 
         @auth
-          <div class="relative" x-data="{ open: false }" @click.outside="open = false">
-            <button @click="open = !open" class="flex items-center gap-1.5 rounded-full border border-gold-400 bg-obsidian-900 px-3.5 py-1.5 text-[11px] font-semibold text-gold-200 hover:bg-gold-600 hover:text-white">
-              <span>{{ explode(' ', auth()->user()->name)[0] }}</span>
-              <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          <div class="relative shrink-0" x-data="{ open: false }" @click.outside="open = false">
+            <button @click="open = !open" aria-label="Account menu" class="flex items-center gap-1 rounded-full border border-gold-400 bg-obsidian-900 px-2 py-1.5 sm:px-3.5 text-[11px] font-semibold text-gold-200 hover:bg-gold-600 hover:text-white whitespace-nowrap">
+              <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+              <span class="hidden sm:inline max-w-[78px] truncate">{{ explode(' ', auth()->user()->name)[0] }}</span>
+              <svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
             </button>
             <div x-show="open" x-cloak class="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-gold-300 bg-white shadow-xl z-50">
               <div class="border-b border-ivory-200 bg-ivory-50 px-4 py-2.5">

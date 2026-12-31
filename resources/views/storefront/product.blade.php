@@ -113,6 +113,27 @@
         Buy It Now
       </a>
 
+      {{-- Share Product & Copy Direct URL (for Family/Friends & Instagram Shop Now Ads) --}}
+      <div class="flex flex-wrap items-center gap-2 pt-0.5">
+        <a href="https://wa.me/?text={{ urlencode($product->name . ' — ₹' . number_format($product->selling_price, 0) . ' at MIRAKI JEWELS ✨ ' . url('/products/' . $product->slug)) }}"
+           target="_blank"
+           class="flex flex-1 min-w-[140px] items-center justify-center gap-1.5 rounded-full bg-[#25D366] px-4 py-2 text-[11px] font-bold text-white shadow-sm transition hover:bg-[#1fb85a]">
+          <span>Share on WhatsApp</span>
+        </a>
+        <button type="button"
+                @click="copyProductUrl(@js(url('/products/' . $product->slug)))"
+                class="flex flex-1 min-w-[130px] items-center justify-center gap-1.5 rounded-full border border-gold-300 bg-white px-4 py-2 text-[11px] font-bold text-obsidian-900 transition hover:bg-gold-50">
+          <span x-text="copiedUrl ? '✓ Link Copied!' : '🔗 Copy Product Link'"></span>
+        </button>
+        <button type="button"
+                x-show="typeof navigator !== 'undefined' && navigator.share"
+                @click="nativeShare(@js($product->name), @js('Check out ' . $product->name . ' at MIRAKI JEWELS!'), @js(url('/products/' . $product->slug)))"
+                class="flex items-center justify-center rounded-full border border-gold-300 bg-white px-3.5 py-2 text-[11px] font-bold text-obsidian-900 transition hover:bg-gold-50"
+                title="Share">
+          ↗
+        </button>
+      </div>
+
       {{-- SS 4: SALE ENDS IN Timer (ONLY when enabled for this product's category) --}}
       @if($showCatTimer)
         <div x-data="rollingCountdown({{ $timerHours }})"
@@ -344,8 +365,30 @@ function productPage(imgs, current) {
   return {
     imgs, idx: 0, qty: 1, showVideo: false, lightbox: false,
     zooming: false, zx: 50, zy: 50, recent: [],
-    touchStartX: 0, didSwipe: false,
+    touchStartX: 0, didSwipe: false, copiedUrl: false,
     pincode: '', pinMsg: '', pinOk: true,
+    copyProductUrl(url) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          this.copiedUrl = true;
+          this.showToast('Product link copied!');
+          setTimeout(() => { this.copiedUrl = false; }, 2200);
+        });
+      } else {
+        const el = document.createElement('textarea');
+        el.value = url;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+        this.copiedUrl = true;
+        this.showToast('Product link copied!');
+        setTimeout(() => { this.copiedUrl = false; }, 2200);
+      }
+    },
+    nativeShare(title, text, url) {
+      if (navigator.share) navigator.share({ title, text, url }).catch(() => {});
+    },
     prev() { this.idx = (this.idx - 1 + this.imgs.length) % this.imgs.length; },
     next() { this.idx = (this.idx + 1) % this.imgs.length; },
     onSwipe(e) {

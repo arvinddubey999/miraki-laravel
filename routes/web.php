@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,9 +15,15 @@ Route::post('/products/{product}/reviews', [StorefrontController::class, 'submit
 Route::get('/search/json', [StorefrontController::class, 'searchJson'])->name('search.json');
 
 Route::get('/cart', [StorefrontController::class, 'cart'])->name('cart');
+Route::get('/cart/shared-json', [StorefrontController::class, 'sharedCartJson'])->name('cart.shared.json');
 Route::get('/wishlist', [StorefrontController::class, 'wishlist'])->name('wishlist');
 Route::get('/checkout', [StorefrontController::class, 'checkout'])->name('checkout');
 Route::post('/checkout/place-order', [StorefrontController::class, 'placeOrder'])->name('checkout.place');
+Route::post('/payments/{order}/initiate', [PaymentController::class, 'initiate'])->name('payments.initiate');
+Route::post('/payments/{order}/verify-razorpay', [PaymentController::class, 'verifyRazorpay'])->name('payments.razorpay.verify');
+Route::get('/payments/{order}/cashfree-return', [PaymentController::class, 'cashfreeReturn'])->name('payments.cashfree.return');
+Route::post('/webhooks/cashfree', [PaymentController::class, 'webhookCashfree'])->name('webhooks.cashfree');
+Route::post('/webhooks/razorpay', [PaymentController::class, 'webhookRazorpay'])->name('webhooks.razorpay');
 Route::post('/coupons/validate', [StorefrontController::class, 'validateCoupon'])->name('coupon.validate');
 Route::get('/shipping/pincode/{pincode}', [StorefrontController::class, 'checkPincode'])->name('pincode.check');
 

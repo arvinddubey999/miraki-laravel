@@ -20,6 +20,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'api/*',
             'checkout/place-order',
             'coupons/validate',
+            'webhooks/cashfree',
+            'webhooks/razorpay',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
