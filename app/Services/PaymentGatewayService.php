@@ -22,6 +22,10 @@ class PaymentGatewayService
 
     public function cashfreeMode(): string
     {
+        // Auto-detect Cashfree test keys (TEST...) so sandbox testing never hits production endpoint by mistake
+        if (str_starts_with(strtoupper($this->cashfreeAppId()), 'TEST') || str_starts_with(strtolower($this->cashfreeSecret()), 'cfsk_ma_test_')) {
+            return 'sandbox';
+        }
         return strtoupper((string) config('services.cashfree.env', 'SANDBOX')) === 'PRODUCTION'
             ? 'production'
             : 'sandbox';

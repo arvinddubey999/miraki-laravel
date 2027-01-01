@@ -293,11 +293,9 @@ function checkoutPage() {
         });
         const initData = await initRes.json();
 
-        // Fallback if keys aren't added to .env yet
+        // Never silently fake "Thank You!" for online payments — always show the exact gateway error
         if (!initData.ok || !initData.configured) {
-          this.placedOrder = order;
-          this.cart = [];
-          localStorage.setItem('miraki_cart', '[]');
+          this.error = initData.message || 'Online payment gateway is not ready yet. Order ' + order.order_number + ' is saved as PENDING. Please check Cashfree/Razorpay keys on the server .env.';
           this.submitting = false;
           return;
         }
