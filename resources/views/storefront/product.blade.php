@@ -67,8 +67,8 @@
       @if(count($imgs) > 1 || $product->video_url)
         <div class="mt-3 flex gap-2.5 overflow-x-auto pb-2 no-scrollbar">
           <template x-for="(imgUrl, i) in imgs" :key="i">
-            <button type="button" @click="showVideo = false; idx = i" :class="(!showVideo && idx === i) ? 'border-gold-600 ring-2 ring-gold-300' : 'border-gold-200'" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition">
-              <img :src="imgUrl" class="h-full w-full object-cover" />
+            <button type="button" @click="showVideo = false; idx = i" :class="(!showVideo && idx === i) ? 'border-gold-600 ring-2 ring-gold-300' : 'border-gold-200'" class="h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 transition img-shimmer">
+              <img :src="imgUrl" x-on:error="$event.target.src = fallbackImg" loading="lazy" class="h-full w-full object-cover" />
             </button>
           </template>
           @if($product->video_url)
@@ -290,7 +290,7 @@
 
         <div class="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
           @foreach(array_slice($imgs, 0, 4) as $thumb)
-            <img src="{{ $thumb }}" class="h-20 w-20 shrink-0 rounded-xl border border-gold-200 object-cover" />
+            <img src="{{ $thumb }}" x-on:error="$event.target.src = fallbackImg" loading="lazy" class="h-20 w-20 shrink-0 rounded-xl border border-gold-200 object-cover bg-ivory-100" />
           @endforeach
         </div>
 
@@ -354,7 +354,7 @@
       <div x-ref="recTrack" class="no-scrollbar flex gap-5 overflow-x-auto pb-2 snap-x snap-mandatory scroll-smooth">
         <template x-for="rp in recent" :key="rp.id">
           <a :href="'/products/' + rp.slug" class="w-[62%] shrink-0 snap-start overflow-hidden rounded-2xl border border-ivory-200 bg-white transition hover:border-gold-400 hover:shadow-lg sm:w-[32%] lg:w-[23.5%]">
-            <img :src="rp.image" :alt="rp.name" class="aspect-square w-full object-cover bg-ivory-100" />
+            <img :src="rp.image" :alt="rp.name" x-on:error="$event.target.src = fallbackImg" loading="lazy" class="aspect-square w-full object-cover bg-ivory-100" />
             <div class="p-3.5">
               <p class="line-clamp-2 font-serif text-base font-medium leading-snug" x-text="rp.name"></p>
               <p class="mt-1.5 text-sm font-bold text-rose-800" x-text="'Rs. ' + Number(rp.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })"></p>

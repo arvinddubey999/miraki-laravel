@@ -333,6 +333,20 @@
   </a>
 
   <script>
+    // Global image fallback so NO broken-image/404 icon ever appears anywhere on the storefront
+    (function () {
+      const MIRAKI_IMG_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#F7F3EC"/><circle cx="200" cy="182" r="46" fill="none" stroke="#C0A97C" stroke-width="2.5"/><text x="200" y="192" text-anchor="middle" font-family="Georgia,serif" font-size="38" fill="#8A6F42">M</text><text x="200" y="256" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" letter-spacing="4" fill="#8A6F42">MIRAKI JEWELS</text></svg>');
+      document.addEventListener('error', function (e) {
+        const el = e.target;
+        if (el && el.tagName === 'IMG' && !el.dataset.mirakiFallback) {
+          el.dataset.mirakiFallback = '1';
+          el.src = MIRAKI_IMG_FALLBACK;
+          el.classList.remove('opacity-0');
+          el.classList.add('opacity-100');
+        }
+      }, true);
+    })();
+
     function mirakiStore() {
       return {
         cart: [],
