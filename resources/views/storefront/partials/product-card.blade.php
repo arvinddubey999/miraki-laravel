@@ -10,9 +10,10 @@
   $avgRating = $reviewCount > 0 ? round($p->reviews->avg('rating'), 1) : 0;
   $showRating = empty($sfLabels['showRatingsOnlyIfReviewed']) || $reviewCount > 0;
   $purityLabel = $sfLabels['metalPillText'] ?: trim(($p->purity ? $p->purity . ' Gold' : '18K Gold'));
+  $fallbackImg = 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#F7F3EC"/><circle cx="200" cy="182" r="46" fill="none" stroke="#C0A97C" stroke-width="2.5"/><text x="200" y="192" text-anchor="middle" font-family="Georgia,serif" font-size="38" fill="#8A6F42">M</text><text x="200" y="256" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" letter-spacing="4" fill="#8A6F42">MIRAKI JEWELS</text></svg>');
 @endphp
 <div class="group flex flex-col overflow-hidden rounded-2xl border border-ivory-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-gold-400 hover:shadow-xl"
-     x-data="{ imgs: @js($imgs), idx: 0, onMove(e) { if (this.imgs.length <= 1) return; const r = e.currentTarget.getBoundingClientRect(); const pct = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width)); this.idx = Math.floor(pct * this.imgs.length); } }"
+     x-data="{ imgs: @js($imgs), idx: 0, loaded: false, fallback: @js($fallbackImg), onMove(e) { if (this.imgs.length <= 1) return; const r = e.currentTarget.getBoundingClientRect(); const pct = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width)); const next = Math.floor(pct * this.imgs.length); if (next !== this.idx) { this.idx = next; } } }"
      @mouseleave="idx = 0">
 
   {{-- Admin-controlled Top Left & Right Corner Strip Badges (SS 11 / SS 12) --}}
@@ -27,8 +28,15 @@
     </div>
   @endif
 
-  <a href="{{ route('product.show', $p->slug) }}" @mousemove="onMove($event)" class="product-sheen relative block aspect-square overflow-hidden bg-ivory-100">
-    <img :src="imgs[idx]" alt="{{ $p->name }}" class="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+  <a href="{{ route('product.show', $p->slug) }}" @mousemove="onMove($event)" class="product-sheen relative block aspect-square overflow-hidden" :class="loaded ? 'bg-ivory-100' : 'img-shimmer'">
+    <img :src="imgs[idx]"
+         alt="{{ $p->name }}"
+         loading="lazy"
+         decoding="async"
+         @load="loaded = true"
+         @error="loaded = true; if ($event.target.src !== fallback) $event.target.src = fallback"
+         :class="loaded ? 'opacity-100' : 'opacity-0'"
+         class="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
 
     {{-- Optional Default Card Labels (controlled in Admin > Storefront & Labels Tab 1) --}}
     <div class="absolute left-2.5 top-2.5 flex flex-col items-start gap-1">

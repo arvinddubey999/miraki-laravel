@@ -33,7 +33,8 @@
   <div class="grid gap-10 lg:grid-cols-2 lg:items-start">
     {{-- Left Column: Gallery (SS 7 / SS 8) --}}
     <div class="lg:sticky lg:top-24">
-      <div class="relative aspect-square overflow-hidden rounded-3xl border border-gold-200 bg-ivory-100 cursor-zoom-in touch-pan-y"
+      <div class="relative aspect-square overflow-hidden rounded-3xl border border-gold-200 cursor-zoom-in touch-pan-y"
+           :class="mainImgLoaded ? 'bg-ivory-100' : 'img-shimmer'"
            @mousemove="onZoom($event)" @mouseenter="zooming = true" @mouseleave="zooming = false"
            @touchstart.passive="touchStartX = $event.changedTouches[0].clientX"
            @touchend.passive="onSwipe($event)"
@@ -41,8 +42,14 @@
         @if($product->video_url)
           <video x-show="showVideo" src="{{ $product->video_url }}" controls class="h-full w-full bg-black object-contain" @click.stop></video>
         @endif
-        <img x-show="!showVideo" :src="imgs[idx]" alt="{{ $product->name }}"
-             class="h-full w-full object-cover transition-transform duration-150"
+        <img x-show="!showVideo"
+             :src="imgs[idx]"
+             alt="{{ $product->name }}"
+             decoding="async"
+             @load="mainImgLoaded = true"
+             @error="mainImgLoaded = true; if ($event.target.src !== fallbackImg) $event.target.src = fallbackImg"
+             :class="mainImgLoaded ? 'opacity-100' : 'opacity-0'"
+             class="h-full w-full object-cover transition-all duration-300"
              :style="zooming ? ('transform: scale(2.0); transform-origin: ' + zx + '% ' + zy + '%;') : ''" />
 
         <button type="button" x-show="!showVideo" @click.stop="lightbox = true" class="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-obsidian-950/75 px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur-sm hover:bg-obsidian-950">
@@ -365,6 +372,8 @@ function productPage(imgs, current) {
   return {
     imgs, idx: 0, qty: 1, showVideo: false, lightbox: false,
     zooming: false, zx: 50, zy: 50, recent: [],
+    mainImgLoaded: false,
+    fallbackImg: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#F7F3EC"/><circle cx="200" cy="182" r="46" fill="none" stroke="#C0A97C" stroke-width="2.5"/><text x="200" y="192" text-anchor="middle" font-family="Georgia,serif" font-size="38" fill="#8A6F42">M</text><text x="200" y="256" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" letter-spacing="4" fill="#8A6F42">MIRAKI JEWELS</text></svg>'),
     touchStartX: 0, didSwipe: false, copiedUrl: false,
     pincode: '', pinMsg: '', pinOk: true,
     copyProductUrl(url) {

@@ -63,6 +63,16 @@
       0% { transform: translateX(-140%) skewX(-18deg); }
       100% { transform: translateX(260%) skewX(-18deg); }
     }
+    /* Luxury Ivory-Gold Shimmer Skeleton while images load */
+    .img-shimmer {
+      background: linear-gradient(90deg, #F7F3EC 25%, #EFE6D5 50%, #F7F3EC 75%);
+      background-size: 200% 100%;
+      animation: miraki-shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes miraki-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
   </style>
 </head>
 @php
