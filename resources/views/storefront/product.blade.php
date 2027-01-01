@@ -46,8 +46,8 @@
              :src="imgs[idx]"
              alt="{{ $product->name }}"
              decoding="async"
-             @load="mainImgLoaded = true"
-             @error="mainImgLoaded = true; if ($event.target.src !== fallbackImg) $event.target.src = fallbackImg"
+             x-on:load="mainImgLoaded = true"
+             x-on:error="mainImgLoaded = true; if ($event.target.src !== fallbackImg) $event.target.src = fallbackImg"
              :class="mainImgLoaded ? 'opacity-100' : 'opacity-0'"
              class="h-full w-full object-cover transition-all duration-300"
              :style="zooming ? ('transform: scale(2.0); transform-origin: ' + zx + '% ' + zy + '%;') : ''" />

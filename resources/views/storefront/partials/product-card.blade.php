@@ -33,8 +33,8 @@
          alt="{{ $p->name }}"
          loading="lazy"
          decoding="async"
-         @load="loaded = true"
-         @error="loaded = true; if ($event.target.src !== fallback) $event.target.src = fallback"
+         x-on:load="loaded = true"
+         x-on:error="loaded = true; if ($event.target.src !== fallback) $event.target.src = fallback"
          :class="loaded ? 'opacity-100' : 'opacity-0'"
          class="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
 
